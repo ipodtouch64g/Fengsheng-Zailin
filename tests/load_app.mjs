@@ -34,11 +34,13 @@ export function getBaselineRef(repoRoot) {
 export function extractScriptsFromHtml(html, baseDir = null) {
   const scripts = [];
   const lazy = [];
+  const stripQ = (u) => u.split('?')[0];
   if (baseDir) {
     const preRe = /<link\b[^>]*rel=["']prefetch["'][^>]*as=["']script["'][^>]*href=["']([^"']+)["'][^>]*>/gi;
     let pm;
     while ((pm = preRe.exec(html)) !== null) {
-      lazy.push({ name: pm[1], code: fs.readFileSync(path.join(baseDir, pm[1]), 'utf8') });
+      const rel = stripQ(pm[1]);
+      lazy.push({ name: rel, code: fs.readFileSync(path.join(baseDir, rel), 'utf8') });
     }
   }
   const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
@@ -48,12 +50,13 @@ export function extractScriptsFromHtml(html, baseDir = null) {
     const srcMatch = attrs.match(/\bsrc=["']([^"']+)["']/i);
     if (srcMatch) {
       if (!baseDir) throw new Error(`External script ${srcMatch[1]} requires baseDir`);
-      if (srcMatch[1] === 'js/app/main.js' && lazy.length) {
+      const rel = stripQ(srcMatch[1]);
+      if (rel === 'js/app/main.js' && lazy.length) {
         scripts.push(...lazy);
         lazy.length = 0;
       }
-      const filePath = path.join(baseDir, srcMatch[1]);
-      scripts.push({ name: srcMatch[1], code: fs.readFileSync(filePath, 'utf8') });
+      const filePath = path.join(baseDir, rel);
+      scripts.push({ name: rel, code: fs.readFileSync(filePath, 'utf8') });
     } else if (m[2].trim()) {
       scripts.push({ name: `inline_${scripts.length}.js`, code: m[2] });
     }

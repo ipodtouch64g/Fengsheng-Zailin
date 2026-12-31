@@ -419,10 +419,19 @@ class BrowserUIParityTests(unittest.TestCase):
                   FS.Main.show('game');
                   FS.UI.init(g, { humanSeat: 0 });
 
-                  // Reproduce seat 2 -> seat 0 (me) arrow crossing over #played and #prompt
+                  // Reproduce arrows crossing over #toast, #played, and #prompt
                   FS.UI.addPlayedCards([FS.Cards[0]], '灰狼 → 你', false);
                   FS.UI.prompt('試探：依身分棄一張手牌。請選 1 張手牌棄掉（已選 0 張）', true);
+                  const toast = document.getElementById('toast');
+                  toast.innerHTML = '<div class="tl">秘密下達　灰狼 對 黑貓 喊「日落」</div><div class="sub">黑貓 必須照暗號傳出情報</div>';
+                  toast.classList.remove('hidden');
                   FS.UI.drawLine('test1', 2, 0, '試探', '#e9f1ff');
+                  FS.UI.drawLine('test2', 2, 3, '秘密下達', '#9fb0ba');
+
+                  // Enable pointer-events on #lines so elementsFromPoint reflects true paint stacking order
+                  const lines = document.getElementById('lines');
+                  lines.style.pointerEvents = 'auto';
+                  lines.querySelectorAll('*').forEach(n => n.style.pointerEvents = 'auto');
 
                   const tableContain = getComputedStyle(document.getElementById('table')).contain;
                   const topAt = (el) => {
@@ -430,10 +439,11 @@ class BrowserUIParityTests(unittest.TestCase):
                     const stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
                     const linesIdx = stack.findIndex(n => n.id === 'lines' || (n.closest && n.closest('#lines')));
                     const elIdx = stack.findIndex(n => n === el || el.contains(n));
-                    return { elIdx, linesIdx, aboveLines: linesIdx === -1 || (elIdx !== -1 && elIdx < linesIdx) };
+                    return { elIdx, linesIdx, aboveLines: elIdx !== -1 && linesIdx !== -1 && elIdx < linesIdx };
                   };
                   return {
                     tableContain,
+                    toast: topAt(toast),
                     prompt: topAt(document.getElementById('prompt')),
                     played: topAt(document.getElementById('played')),
                     frame2: topAt(FS.UI.frames[2]),
@@ -447,11 +457,10 @@ class BrowserUIParityTests(unittest.TestCase):
 
         orig = check_stacking("__baseline.html")
         mod = check_stacking("index.html")
-        self.assertNotIn("layout", mod["tableContain"], "#table must not use contain: layout (creates stacking context)")
-        self.assertNotIn("paint", mod["tableContain"], "#table must not use contain: paint (creates stacking context)")
-        for key in ("prompt", "played", "frame2"):
-            self.assertTrue(orig[key]["aboveLines"], f"Expected baseline #{key} above #lines")
-            self.assertTrue(mod[key]["aboveLines"], f"Regression: #{key} must render above #lines (got {mod[key]})")
+        self.assertEqual(mod["tableContain"], "none", f"#table must have contain: none (got {mod['tableContain']})")
+        for key in ("toast", "prompt", "played", "frame2"):
+            self.assertTrue(orig[key]["aboveLines"], f"Expected baseline #{key} strictly above #lines (got {orig[key]})")
+            self.assertTrue(mod[key]["aboveLines"], f"Regression: #{key} must render strictly above #lines (got {mod[key]})")
 
     def test_07_smooth_concrete_gpu_animations(self):
         ctx, page, errors, failed_http = self.new_tablet_page("index.html", seed=55)

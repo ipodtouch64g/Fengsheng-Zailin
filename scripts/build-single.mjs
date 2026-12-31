@@ -37,21 +37,23 @@ function walk(dir) {
 
 let html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 
+const stripQ = (u) => u.split('?')[0];
+
 // 1. Inline apple-touch-icon and collect lazy-prefetched scripts for offline single-file inlining
 html = html.replace(/<link rel="apple-touch-icon" href="([^"]+)">/, (_, href) => {
-  const raw = fs.readFileSync(path.join(ROOT, href));
+  const raw = fs.readFileSync(path.join(ROOT, stripQ(href)));
   return `<link rel="apple-touch-icon" href="data:image/png;base64,${raw.toString('base64')}">`;
 });
 const lazyScripts = [];
 html = html.replace(/<link rel="prefetch" as="script" href="([^"]+)">\n?/g, (_, href) => {
-  lazyScripts.push(href);
+  lazyScripts.push(stripQ(href));
   return '';
 });
 html = html.replace(/<link rel="(?:manifest|preload)"[^>]*>\n?/g, '');
 
 // 2. Inline CSS stylesheets (converting url("../assets/...") in tokens.css to data URIs)
 html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, href) => {
-  let css = fs.readFileSync(path.join(ROOT, href), 'utf8');
+  let css = fs.readFileSync(path.join(ROOT, stripQ(href)), 'utf8');
   css = css.replace(/url\(["']?\.\.\/(assets\/[^)"']+)["']?\)/g, (__, rel) => {
     const ext = path.extname(rel).toLowerCase();
     const mime = MIME[ext] || 'application/octet-stream';
@@ -77,9 +79,10 @@ const assetsScript = `<script>\nvar FS = globalThis.FS || (globalThis.FS = {});\
 
 // 4. Inline JS modules (injecting FS.ASSETS before cards.js and lazy tutorial scripts before main.js)
 html = html.replace(/<script(?:\s+defer)?\s+src="([^"]+)"><\/script>/g, (_, src) => {
-  const code = fs.readFileSync(path.join(ROOT, src), 'utf8').trimEnd();
-  let prefix = src === 'js/data/cards.js' ? `${assetsScript}\n` : '';
-  if (src === 'js/app/main.js' && lazyScripts.length) {
+  const rel = stripQ(src);
+  const code = fs.readFileSync(path.join(ROOT, rel), 'utf8').trimEnd();
+  let prefix = rel === 'js/data/cards.js' ? `${assetsScript}\n` : '';
+  if (rel === 'js/app/main.js' && lazyScripts.length) {
     prefix += lazyScripts.map((ls) => `<script>\n${fs.readFileSync(path.join(ROOT, ls), 'utf8').trimEnd()}\n</script>\n`).join('');
   }
   return `${prefix}<script>\n${code}\n</script>`;

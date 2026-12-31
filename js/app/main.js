@@ -151,7 +151,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureTut() {
     if (S.Tut && !S.Tut._lazy) return Promise.resolve(S.Tut);
     if (!tutLoadP) {
-      tutLoadP = loadScriptSeq(['js/data/tutorial-lessons.js', 'js/ui/tutorial.js'])
+      tutLoadP = loadScriptSeq(['js/data/tutorial-lessons.js?v=r5', 'js/ui/tutorial.js?v=r5'])
         .then(function () { return S.Tut; })
         .catch(function (err) { tutLoadP = null; Main.error(err); throw err; });
     }
@@ -297,7 +297,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   if (!S.SINGLE && typeof navigator !== 'undefined' && navigator.serviceWorker && typeof location !== 'undefined' &&
       (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {});
     });
   }
   window.addEventListener('error', function (ev) { if (Main.game) Main.error(ev.error || ev.message); });

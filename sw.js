@@ -1,7 +1,7 @@
 // 風聲再臨 單機版 Service Worker：離線快取靜態資源，減少平板網路射頻喚醒與重載耗電
 'use strict';
 
-const CACHE_NAME = 'fengsheng-v0.3.34-r4';
+const CACHE_NAME = 'fengsheng-v0.3.34-r5';
 
 const APP_SHELL = [
   './',
@@ -59,8 +59,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML 導覽：Network-First + 離線快取備援
-  if (req.mode === 'navigate' || p.endsWith('/') || p.endsWith('/index.html')) {
+  // HTML / CSS / JS / manifest：Network-First（搭配 ETag 304 確保每次更新一次重整即生效，離線則退回快取）
+  if (req.mode === 'navigate' || p.endsWith('/') || p.endsWith('/index.html') ||
+      p.endsWith('.css') || p.endsWith('.js') || p.endsWith('.json')) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
         fetch(req)
@@ -68,25 +69,7 @@ self.addEventListener('fetch', (event) => {
             if (res && res.status === 200) cache.put(req, res.clone());
             return res;
           })
-          .catch(() => cache.match(req).then((hit) => hit || cache.match('./index.html')))
-      )
-    );
-    return;
-  }
-
-  // CSS / JS / manifest：Stale-While-Revalidate（秒開＋背景靜默更新）
-  if (p.endsWith('.css') || p.endsWith('.js') || p.endsWith('.json')) {
-    event.respondWith(
-      caches.open(CACHE_NAME).then((cache) =>
-        cache.match(req).then((hit) => {
-          const net = fetch(req)
-            .then((res) => {
-              if (res && res.status === 200) cache.put(req, res.clone());
-              return res;
-            })
-            .catch(() => hit);
-          return hit || net;
-        })
+          .catch(() => cache.match(req).then((hit) => hit || (req.mode === 'navigate' ? cache.match('./index.html') : undefined)))
       )
     );
   }
