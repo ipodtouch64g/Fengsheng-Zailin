@@ -408,6 +408,51 @@ class BrowserUIParityTests(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_06_stacking_order_lines_never_cover_prompt_played_or_frames(self):
+        def check_stacking(path_url):
+            ctx, page, errors, failed_http = self.new_tablet_page(path_url, seed=77)
+            try:
+                res = page.evaluate("""() => {
+                  const g = new FS.Game({ players: 5, markers: true, roles: true, agents: true, humanSeat: 0, startSeat: 0 });
+                  g.setup();
+                  FS.Main.game = g;
+                  FS.Main.show('game');
+                  FS.UI.init(g, { humanSeat: 0 });
+
+                  // Reproduce seat 2 -> seat 0 (me) arrow crossing over #played and #prompt
+                  FS.UI.addPlayedCards([FS.Cards[0]], '灰狼 → 你', false);
+                  FS.UI.prompt('試探：依身分棄一張手牌。請選 1 張手牌棄掉（已選 0 張）', true);
+                  FS.UI.drawLine('test1', 2, 0, '試探', '#e9f1ff');
+
+                  const tableContain = getComputedStyle(document.getElementById('table')).contain;
+                  const topAt = (el) => {
+                    const r = el.getBoundingClientRect();
+                    const stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                    const linesIdx = stack.findIndex(n => n.id === 'lines' || (n.closest && n.closest('#lines')));
+                    const elIdx = stack.findIndex(n => n === el || el.contains(n));
+                    return { elIdx, linesIdx, aboveLines: linesIdx === -1 || (elIdx !== -1 && elIdx < linesIdx) };
+                  };
+                  return {
+                    tableContain,
+                    prompt: topAt(document.getElementById('prompt')),
+                    played: topAt(document.getElementById('played')),
+                    frame2: topAt(FS.UI.frames[2]),
+                  };
+                }""")
+                self.assertEqual(failed_http, [], f"HTTP errors in {path_url}: {failed_http}")
+                self.assertEqual(errors, [], f"Console errors in {path_url}: {errors}")
+                return res
+            finally:
+                ctx.close()
+
+        orig = check_stacking("__baseline.html")
+        mod = check_stacking("index.html")
+        self.assertNotIn("layout", mod["tableContain"], "#table must not use contain: layout (creates stacking context)")
+        self.assertNotIn("paint", mod["tableContain"], "#table must not use contain: paint (creates stacking context)")
+        for key in ("prompt", "played", "frame2"):
+            self.assertTrue(orig[key]["aboveLines"], f"Expected baseline #{key} above #lines")
+            self.assertTrue(mod[key]["aboveLines"], f"Regression: #{key} must render above #lines (got {mod[key]})")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
