@@ -2,79 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
-import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { getBaselineRef, extractScriptsFromHtml, loadFSIntoVM } from './load_app.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+const baseline = getBaselineRef(REPO_ROOT);
+assert.ok(baseline, 'Expected a monolithic baseline git ref (upstream/main or main)');
 
-function extractScripts(html) {
-  const scripts = [];
-  const re = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
-  let m;
-  while ((m = re.exec(html)) !== null) scripts.push(m[1]);
-  return scripts;
-}
+const origScripts = extractScriptsFromHtml(baseline.html);
+const modHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+const modScripts = extractScriptsFromHtml(modHtml, REPO_ROOT);
 
-function loadEngine(html, seed) {
-  const scripts = extractScripts(html);
-  const prng = mulberry32(seed);
-  const seededMath = Object.create(Math);
-  seededMath.random = prng;
-
-  const sandbox = {
-    console,
-    setTimeout,
-    clearTimeout,
-    setInterval,
-    clearInterval,
-    innerWidth: 1024,
-    innerHeight: 768,
-    atob: (b64) => Buffer.from(b64, 'base64').toString('binary'),
-    btoa: (bin) => Buffer.from(bin, 'binary').toString('base64'),
-    location: { href: 'http://localhost/', protocol: 'http:' },
-    navigator: { userAgent: 'node-test', maxTouchPoints: 0 },
-    matchMedia: () => ({ matches: false, addEventListener() {} }),
-    addEventListener() {},
-    removeEventListener() {},
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    document: {
-      documentElement: { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: { setProperty() {} } },
-      addEventListener() {},
-      removeEventListener() {},
-      getElementById: () => null,
-      querySelector: () => null,
-      querySelectorAll: () => [],
-      hidden: false
-    }
-  };
-  sandbox.window = sandbox;
-  sandbox.globalThis = sandbox;
-  sandbox.self = sandbox;
-
-  const ctx = vm.createContext(sandbox);
-  sandbox.__rand = prng;
-  vm.runInContext('Math.random = __rand;', ctx);
-  for (let i = 0; i < scripts.length; i++) {
-    new vm.Script(scripts[i], { filename: `script_${i}.js` }).runInContext(ctx);
-  }
-  return { FS: sandbox.FS, prng };
-}
-
-async function runDeterministicMatch(html, cfg) {
-  const { FS, prng } = loadEngine(html, cfg.seed);
+async function runDeterministicMatch(scripts, cfg) {
+  const { FS, prng } = loadFSIntoVM(scripts, { seed: cfg.seed });
   const g = new FS.Game({
     players: cfg.players,
     markers: cfg.markers,
@@ -132,9 +74,6 @@ async function runDeterministicMatch(html, cfg) {
   }));
 }
 
-const origHtml = execSync('git show main:index.html', { cwd: REPO_ROOT, maxBuffer: 64 * 1024 * 1024 }).toString('utf8');
-const optHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
-
 const MATRIX = [
   { name: '3P basic (markers off, roles off, normal AI, seed 101)', players: 3, markers: false, roles: false, agents: false, aiLevel: 'normal', seed: 101 },
   { name: '4P basic (markers on, roles off, hard AI, seed 202)', players: 4, markers: true, roles: false, agents: false, aiLevel: 'hard', seed: 202 },
@@ -147,21 +86,21 @@ const MATRIX = [
 ];
 
 for (const cfg of MATRIX) {
-  test(`Bit-for-bit gameplay parity vs main: ${cfg.name}`, async () => {
-    const [orig, opt] = await Promise.all([
-      runDeterministicMatch(origHtml, cfg),
-      runDeterministicMatch(optHtml, cfg)
+  test(`Bit-for-bit gameplay parity (modular vs ${baseline.ref}): ${cfg.name}`, async () => {
+    const [orig, mod] = await Promise.all([
+      runDeterministicMatch(origScripts, cfg),
+      runDeterministicMatch(modScripts, cfg)
     ]);
 
     assert.ok(orig.result && orig.turnNo > 0, 'Match must complete with a valid result');
-    assert.deepEqual(opt.result, orig.result, 'Match outcome (winners/reason) must match exactly');
-    assert.equal(opt.turnNo, orig.turnNo, 'Total turns must match');
-    assert.deepEqual(opt.events, orig.events, 'Every emitted game event must match');
-    assert.deepEqual(opt.logLines, orig.logLines, 'Every game log line must match');
-    assert.deepEqual(opt.trace, orig.trace, 'Full strict engine trace must match');
-    assert.deepEqual(opt.players, orig.players, 'Final player states (hands, intel, roles, stats) must match');
-    assert.deepEqual(opt.deckIds, orig.deckIds, 'Final deck order must match');
-    assert.deepEqual(opt.discardIds, orig.discardIds, 'Final discard pile must match');
-    assert.deepEqual(opt.removedIds, orig.removedIds, 'Final removed cards must match');
+    assert.deepEqual(mod.result, orig.result, 'Match outcome (winners/reason) must match exactly');
+    assert.equal(mod.turnNo, orig.turnNo, 'Total turns must match');
+    assert.deepEqual(mod.events, orig.events, 'Every emitted game event must match');
+    assert.deepEqual(mod.logLines, orig.logLines, 'Every game log line must match');
+    assert.deepEqual(mod.trace, orig.trace, 'Full strict engine trace must match');
+    assert.deepEqual(mod.players, orig.players, 'Final player states (hands, intel, roles, stats) must match');
+    assert.deepEqual(mod.deckIds, orig.deckIds, 'Final deck order must match');
+    assert.deepEqual(mod.discardIds, orig.discardIds, 'Final discard pile must match');
+    assert.deepEqual(mod.removedIds, orig.removedIds, 'Final removed cards must match');
   });
 }

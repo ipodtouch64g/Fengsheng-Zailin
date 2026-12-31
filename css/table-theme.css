@@ -1,0 +1,421 @@
+/* 對局的舞台。所有座標、卡牌尺寸與傳遞方向均由既有排版程式決定。 */
+#game {
+  --desk-edge: #78674a;
+  --desk-gilt: #e0bf82;
+  --desk-ivory: #f4e9d3;
+  --desk-ink: #111b19;
+  --desk-face: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --desk-numerals: Georgia, "Times New Roman", serif;
+  --desk-rule: linear-gradient(90deg, transparent, #b3925e 18%, #f4df9d 50%, #b3925e 82%, transparent);
+  background: #101c19;
+  color: var(--desk-ivory);
+}
+
+/* 銅版地圖鋪滿牌桌，將中央留給實際的行動牌與路線。 */
+#table {
+  background-color: #1a3129;
+  background-image:
+    radial-gradient(ellipse at 50% 52%, transparent 30%, rgb(9 16 13 / 23%) 82%, rgb(9 16 13 / 55%)),
+    var(--fsa19),
+    radial-gradient(ellipse at 43% 50%, #325247, #213c33 55%, #112521);
+  background-position: center;
+  background-size: cover;
+  box-shadow: inset 0 0 24px #07100c66;
+}
+#table::before {
+  content: "";
+  inset: 7px 7px calc(var(--phase-h) + 7px);
+  width: auto;
+  height: auto;
+  transform: none;
+  border: 1px solid rgb(225 193 130 / 32%);
+  box-shadow: 0 0 0 3px rgb(7 18 15 / 20%), inset 0 0 0 3px rgb(7 18 15 / 18%);
+}
+#table::after {
+  inset: 11px 11px calc(var(--phase-h) + 11px);
+  --corner: linear-gradient(#d3b278, #d3b278);
+  background:
+    var(--corner) left top / 22px 2px, var(--corner) left top / 2px 22px,
+    var(--corner) right top / 22px 2px, var(--corner) right top / 2px 22px,
+    var(--corner) left bottom / 22px 2px, var(--corner) left bottom / 2px 22px,
+    var(--corner) right bottom / 22px 2px, var(--corner) right bottom / 2px 22px;
+  background-repeat: no-repeat;
+  opacity: .75;
+}
+#seats::before, #seats::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(62% - var(--phase-h) * .62);
+  width: calc(var(--avatar-h) * .8);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+#seats::before {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle closest-side, transparent 74%, #c3ae79 75% 76%, transparent 77% 87%, #c3ae79 88% 89%, transparent 90%),
+    repeating-conic-gradient(from -.55deg, #c3ae79 0 1.1deg, transparent 1.1deg 15deg);
+  mask-image: radial-gradient(circle closest-side, transparent 73%, black 74% 94%, transparent 95%);
+  opacity: .32;
+}
+#seats::after {
+  background: conic-gradient(from 0deg, #ddc38b 0 45deg, #7b8e71 45deg 90deg, #ddc38b 90deg 135deg, #7b8e71 135deg 180deg, #ddc38b 180deg 225deg, #7b8e71 225deg 270deg, #ddc38b 270deg 315deg, #7b8e71 315deg);
+  clip-path: polygon(50% 0, 55% 38%, 69% 31%, 62% 45%, 100% 50%, 62% 55%, 69% 69%, 55% 62%, 50% 100%, 45% 62%, 31% 69%, 38% 55%, 0 50%, 38% 45%, 31% 31%, 45% 38%);
+  opacity: .27;
+}
+
+/* 控制台上緣的標題、回合計數與工具鍵。 */
+#topbar {
+  padding: 0 24px;
+  background:
+    linear-gradient(90deg, transparent 16%, #d9be7880 50%, transparent 84%) center bottom 3px / 100% 1px no-repeat,
+    linear-gradient(90deg, #101a18, #1c2924 44%, #1c2924 56%, #101a18);
+  border-bottom: 1px solid #a48755;
+  box-shadow: inset 0 1px #dac89e46, 0 3px 12px #030907b3;
+}
+#gtitle {
+  width: 270px;
+}
+#gtitle b {
+  color: #ffe5ab;
+  font-family: var(--desk-face);
+  font-size: 32px;
+  line-height: 1;
+  letter-spacing: 9px;
+  text-indent: 9px;
+  text-shadow: 0 1px 0 #3d210c, 0 2px 5px #080f0d;
+}
+#gtitle small {
+  margin-top: 4px;
+  color: #d8c19a;
+  font: 10px/1 Georgia, serif;
+  letter-spacing: 4.5px;
+  text-indent: 4.5px;
+}
+#gtitle::before, #gtitle::after {
+  content: "";
+  position: absolute;
+  top: 44%;
+  width: 96px;
+  height: 9px;
+  background:
+    linear-gradient(135deg, transparent 28%, #b6975f 29% 70%, transparent 71%) right center / 8px 8px no-repeat,
+    linear-gradient(90deg, transparent, #a38250) right 11px center / 83px 1px no-repeat,
+    linear-gradient(90deg, transparent, #806d4d) right 15px bottom / 48px 1px no-repeat;
+}
+#gtitle::before { right: 84%; }
+#gtitle::after { left: 84%; transform: scaleX(-1); }
+#topbar #deckinfo {
+  padding: 4px 16px 4px 12px;
+  border: 0;
+  border-left: 3px double #ba9c69;
+  border-radius: 0;
+  background: linear-gradient(90deg, #87976916, transparent);
+  color: #d7d3bf;
+  font-size: 17px;
+}
+#deckinfo b {
+  color: #ffe2a6;
+  font: bold 1.35em/1 var(--desk-numerals);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+#tbtns .mini {
+  border: 1px solid #6e654f;
+  border-radius: 3px;
+  background: linear-gradient(#29332c, #17201c);
+  box-shadow: inset 0 1px #eee4c314;
+  color: #f2e3c4;
+}
+#tbtns .mini:hover, #tbtns .mini:focus-visible {
+  background: #344237;
+  border-color: #c4a36a;
+  color: #fff3d0;
+}
+
+/* 座位依公開順序使用匿名特工肖像，與每局抽到的陣營無關。 */
+#me { --operative-photo: var(--fsa12); }
+#seats .pf:nth-child(6n + 1) { --operative-photo: var(--fsa13); }
+#seats .pf:nth-child(6n + 2) { --operative-photo: var(--fsa14); }
+#seats .pf:nth-child(6n + 3) { --operative-photo: var(--fsa15); }
+#seats .pf:nth-child(6n + 4) { --operative-photo: var(--fsa16); }
+#seats .pf:nth-child(6n + 5) { --operative-photo: var(--fsa17); }
+#seats .pf:nth-child(6n) { --operative-photo: var(--fsa12); }
+#game .pf .sil {
+  filter: none !important; /* 原版以行內 hue-rotate 區分單色剪影。 */
+}
+#game .pf .sil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--operative-photo) center 35% / cover no-repeat;
+  pointer-events: none;
+}
+#seats .pf {
+  padding: 6px;
+  border: 1px solid var(--seat-rule, #9b8665);
+  border-radius: 4px;
+  background:
+    linear-gradient(125deg, #5f624a44, transparent 25%),
+    linear-gradient(155deg, #26332e, #14201c 64%, #17231e);
+  box-shadow: inset 0 0 0 2px #0b1512, inset 0 0 0 3px #a78e642e, 0 6px 15px #040c09b3;
+}
+#seats .pf::before, #seats .pf::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+#seats .pf::before { left: -1px; top: -1px; border-top: 2px solid #dac08a; border-left: 2px solid #dac08a; }
+#seats .pf::after { right: -1px; bottom: -1px; border-right: 2px solid #dac08a; border-bottom: 2px solid #dac08a; }
+#seats .phead { border-bottom: 1px solid #ab97723b; }
+#seats .phead .nm {
+  color: #faebcb;
+  font-family: var(--desk-face);
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+#seats .phead .seatno {
+  color: #e6c992;
+  border: 1px solid #b39b724d;
+  background: #0e1b17;
+  border-radius: 2px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#seats .av {
+  border: 1px solid #7d806d;
+  border-radius: 2px;
+  background: #283c34;
+}
+#seats .sil {
+  background: radial-gradient(ellipse at 43% 36%, #657264, #384b41 50%, #14241d 100%);
+}
+#seats .av::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  box-shadow: inset 0 0 14px #08100d60;
+}
+#seats .st {
+  border: 1px solid var(--tile-edge, #8e8775);
+  border-radius: 2px;
+  background: linear-gradient(160deg, var(--tile-light, #48514b), var(--tile-dark, #242c29));
+  color: #fff4de;
+  font: bold 1.2em/1 var(--desk-numerals);
+  font-variant-numeric: lining-nums tabular-nums;
+  text-shadow: 0 1px 2px #080b08;
+  box-shadow: inset 0 1px rgb(255 255 255 / 12%), inset 0 -2px rgb(0 0 0 / 18%);
+}
+#seats .r, #seats .guess.qian { --tile-edge: #ae7064; --tile-light: #914740; --tile-dark: #632b27; }
+#seats .b, #seats .guess.jun { --tile-edge: #739bb5; --tile-light: #476c8b; --tile-dark: #29455c; }
+#seats .k { --tile-edge: #7c8282; --tile-light: #515758; --tile-dark: #2c3132; }
+#seats .guess { --tile-edge: #b39b70; --tile-light: #5c533a; --tile-dark: #3a3323; color: #ffe7ae; }
+#seats .guess.te { --tile-edge: #84a890; --tile-light: #477055; --tile-dark: #2c4a37; }
+#seats .guess:hover { border-color: #ffe5a7; }
+#seats .guess.sure { box-shadow: inset 0 0 0 2px #ddbf7d; }
+#seats .sg {
+  border-radius: 2px;
+  background: #0c1714a8;
+}
+#seats .chip { border-radius: 1px; }
+#game .chip:not(.empty) { box-shadow: inset 0 1px #fff4, 0 1px 2px #020604; }
+#game .clue {
+  border-radius: 2px;
+  border-color: #a38d65;
+  background: #0c1713ed;
+  color: #f4e6c6;
+}
+#game .clue.sure { border-color: #9ad7b0; color: #d2f5dd; }
+#game .bubble, #game .saybox {
+  border: 1px solid #a58c62;
+  border-radius: 3px;
+  background: #f3e6c9;
+  box-shadow: 0 3px 10px #09100ba6;
+  color: #2d2920;
+}
+#game .ptag { border-radius: 2px; }
+#seats .turn { --seat-rule: #ffdb87; box-shadow: 0 0 0 2px #dcb46b, 0 4px 14px #080f0c, 0 0 17px #f1bf6966; }
+#seats .turn .phead { background: linear-gradient(90deg, #98733c38, #ba8d424d, transparent); }
+#seats .turn .av { border-color: #dda856; box-shadow: none; }
+#seats .holder .av { border-color: #97e0e8; box-shadow: 0 0 0 2px #5dabb7, 0 0 12px #82dde45c; }
+#seats .dead { --seat-rule: #585e57; }
+#seats .dead .av::after { z-index: 2; }
+#seats .winner .av { border-color: #ffe09a; box-shadow: 0 0 0 2px #e6ba6c, 0 0 20px #ffd79f8c; }
+#seats .dp-ccw { border-color: #4cc9ff; box-shadow: 0 0 0 4px #4cc9ff, 0 0 22px #4cc9ffbd; }
+#seats .dp-cw { border-color: #ffb347; box-shadow: 0 0 0 4px #ffb347, 0 0 22px #ffb347bd; }
+#seats .dp-cw.dp-ccw { box-shadow: 0 0 0 4px #4cc9ff, 0 0 0 8px #ffb347; }
+
+/* 電訊紀錄簿。回合變更用金色橫線，危險與陣營資訊延續原有色彩。 */
+#side {
+  border-left: 1px solid #9a8059;
+  background:
+    linear-gradient(90deg, #534b3729, transparent 7px),
+    linear-gradient(160deg, #1b2923, #101c18 72%);
+  box-shadow: inset 3px 0 #0d1712, inset 4px 0 #a3976e38;
+}
+#log-title {
+  position: relative;
+  padding: 16px 25px 15px;
+  color: #f1d4a0;
+  font: 800 1.43em/1.2 var(--desk-face);
+  letter-spacing: .18em;
+  background: linear-gradient(115deg, #415043 0%, #26382e 66%, #18251f);
+  border-bottom: 3px double #ae9565;
+  box-shadow: inset 0 1px #c8b68f27;
+}
+#log-title small {
+  margin-top: 6px;
+  font: 10px/1.1 Georgia, serif;
+  letter-spacing: 2.5px;
+  color: #d6c6a1;
+}
+#log-title::after {
+  content: "";
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  top: 50%;
+  right: 18px;
+  transform: translateY(-50%);
+  opacity: .65;
+  background:
+    linear-gradient(45deg, transparent 46%, #d9b97d 48% 52%, transparent 54%) center / 9px 9px no-repeat,
+    radial-gradient(circle, transparent 37%, #c6aa76 38% 39%, transparent 41% 50%, #c6aa76 51% 52%, transparent 54%),
+    linear-gradient(#c6aa76, #c6aa76) center / 1px 75% no-repeat,
+    linear-gradient(#c6aa76, #c6aa76) center / 75% 1px no-repeat;
+}
+#log {
+  padding: 8px 16px 12px 19px;
+  line-height: 1.55;
+  scrollbar-color: #786c4d #14211a;
+  scrollbar-width: thin;
+}
+#log .lg { margin: 0; padding: 3px 0; color: #d2d8c9; }
+#log .lg.turn {
+  margin: 10px 0 4px;
+  padding: 6px 9px;
+  border: 0;
+  border-left: 3px solid #bc9b63;
+  background: linear-gradient(90deg, #ab99522b, transparent);
+  color: #edd39e;
+}
+#log .lg.sys { color: #a9d8c2; }
+#log .lg.death, #log .lg.red { color: #ffaca1; }
+#log .lg.blue { color: #a6ceff; }
+#log .lg.black { color: #bec5c0; }
+#log .lg.dual { color: #e2bfea; }
+#log .lg.me { color: #fff4da; }
+#askall, #poyimine {
+  padding-left: 17px;
+  padding-right: 12px;
+  background: #111d17;
+  color: #d7d7c4;
+}
+#askall { padding-top: 12px; border-top: 1px solid #76674a; }
+#poyimine { padding-bottom: 13px; }
+#game input[type="checkbox"] { accent-color: #be9c5c; }
+
+/* 流程列與手牌區。所有框線置於卡圖之外。 */
+#phasebar {
+  background: linear-gradient(#26372d, #17261e);
+  border-top: 1px solid #918161;
+  box-shadow: inset 0 -1px #c8ac7545;
+}
+#phasebar #phases { align-items: stretch; }
+#phases .pb-label { border-right-color: #807154; color: #e9d9b8; background: #131f19; }
+#phasebar #phases > div {
+  color: #c3cabb;
+  font-size: 1em;
+  line-height: 1;
+}
+#phases div + div::before { color: #b39d76; font-weight: 400; }
+#phasebar #phases > div.on {
+  background: linear-gradient(120deg, #a8844b, #e0c691 52%, #b39660);
+  box-shadow: inset 0 2px #ffedbd;
+  color: #221f17;
+}
+#phases div.on::before, #phases div.on + div::before { opacity: 0; }
+#dash {
+  border-top: 1px solid #ad9664;
+  background:
+    linear-gradient(90deg, #d9bd8355, transparent 36%, #dfca832b 72%, transparent) top / 100% 1px no-repeat,
+    radial-gradient(ellipse at 47% 120%, #2b3d32, transparent 68%),
+    linear-gradient(#19271f, #101a15);
+  box-shadow: inset 0 5px 16px #07100c8c;
+}
+#me .pf.mine .av {
+  box-shadow: inset 0 0 12px #060b08;
+}
+#me .me-flag { z-index: 2; }
+#me .pf.mine > .nm { color: #fff0ca; }
+#me .me-note { color: #eee8d8; }
+#handwrap::before {
+  content: "";
+  position: absolute;
+  inset: 9px -4px 0;
+  pointer-events: none;
+  border-top: 1px solid #bda87934;
+  border-bottom: 2px solid #c2a47066;
+  background: linear-gradient(0deg, #0e181288, transparent 55%);
+}
+#game .card {
+  --intel-rim: #9a9d97;
+  border-color: var(--intel-rim);
+  border-radius: 6px;
+  box-shadow: 0 1px 0 #f3dfae4d, 0 4px 10px #030905ab;
+}
+#game .card.c-red { --intel-rim: #e98072; }
+#game .card.c-blue { --intel-rim: #82b0eb; }
+#game .card.c-dual { --intel-rim: #d8a7ed; }
+#game .card.back { --intel-rim: #c0a16d; }
+#game .card .stamp {
+  background: #47392b;
+  color: #ffedcc;
+  border-block: 1px solid #d6b783;
+}
+#game .card.secret::after { background: #18251e; color: #e9dbbc; border-top-color: #b59a6d; }
+#game .card.x-void::after { background: #100d0cd9; color: #ff9188; border: 0; }
+#game .card.secret.x-void::after { background: #151915; }
+#game .card.back .known { background: #0c1813f0; color: #ffebc1; }
+#hand .card.off { filter: brightness(.63) saturate(.65); }
+#hand .card.on { box-shadow: 0 0 0 2px #8bd8ac, 0 0 0 3px #192b20, 0 6px 11px #040905a6; }
+#hand .card.sel { box-shadow: 0 0 0 3px #ffdd8a, 0 0 0 5px #5d472c, 0 8px 16px #050a06c9; }
+@media (hover: hover) {
+  #hand .card.on:not(.sel):hover { transform: translateY(-8px); box-shadow: 0 0 0 3px #b7ebca, 0 6px 16px #040905c7; }
+}
+#btns {
+  border: 0;
+  border-left: 1px solid #ae966044;
+  border-radius: 0;
+  background: linear-gradient(90deg, #090f0b38, transparent 52%);
+}
+#btns:empty { border-color: transparent; background: none; }
+#btns .btn-opt { color: #e0dfcb; }
+#btns .btn-opt input { accent-color: #c5a060; }
+#played .cap, #transit .tcap {
+  border: 1px solid #a99167;
+  border-radius: 2px;
+  background: #122019f2;
+  color: #f4e8cb;
+  box-shadow: 0 2px 5px #09100cb0;
+}
+#played .cap { line-height: 1.4; }
+#lines rect { rx: 3px; fill: #13221c; }
+#lines text { font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+
+/* 橫向小螢幕開啟紀錄時，手牌仍有整行寬度可供點選。 */
+html.mob #dash { grid-column: 1 / -1; }
+html.mob #side { grid-row: 2; }
+html.mob #log-title { padding: 9px 18px; }
+html.mob #log-title small { margin-top: 3px; }
+html.mob #askall { padding-top: 6px; }
+html.mob #poyimine { padding-bottom: 6px; }
+html.mob #phasebar #phases > div { font-size: 22px; }
+html.mob #game:not(.side-off) #phases > div { font-size: 18px; }
+html.mob #game:not(.side-off) #pb-left #deckinfo { padding-inline: 6px; font-size: 18px; }
+html.mob #game:not(.side-off) #pb-right .mini { padding-inline: 8px; font-size: 19px; }

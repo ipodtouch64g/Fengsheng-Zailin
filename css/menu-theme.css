@@ -1,0 +1,340 @@
+/* 主選單以同一張封面貫穿到設定盤，保留中央題字的位置。 */
+:root {
+  --fs-display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --fs-ivory: #f7ebce;
+  --fs-brass: #d6b576;
+}
+#stage :is(button, input, [tabindex]):focus-visible {
+  outline: 3px solid #ffdc91;
+  outline-offset: 3px;
+}
+.menu-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#menu {
+  isolation: isolate;
+  color: var(--fs-ivory);
+  background-color: #10191a;
+}
+#menu::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, #090e1385, transparent 14%, transparent 51%, #07120e38 80%, #060c0de6),
+              linear-gradient(90deg, #050b0d50, transparent 22%, transparent 78%, #050b0d50);
+}
+.poster-frame {
+  position: absolute;
+  inset: 21px;
+  border: 1px solid #cbae6e63;
+  pointer-events: none;
+}
+.poster-frame i {
+  position: absolute;
+  width: 86px;
+  height: 86px;
+  background:
+    linear-gradient(135deg, transparent 15px, #ead298 15px 17px, transparent 17px) 0 0 / 30px 30px no-repeat,
+    linear-gradient(90deg, #ebd099, #aa8d53 74%, transparent) 8px 6px / 77px 2px no-repeat,
+    linear-gradient(180deg, #ebd099, #aa8d53 74%, transparent) 6px 8px / 2px 77px no-repeat,
+    linear-gradient(90deg, #c7a56b, transparent) 17px 12px / 40px 1px no-repeat,
+    linear-gradient(180deg, #c7a56b, transparent) 12px 17px / 1px 40px no-repeat;
+}
+.poster-frame i:nth-child(1) { top: -1px; left: -1px; }
+.poster-frame i:nth-child(2) { top: -1px; right: -1px; transform: rotate(90deg); }
+.poster-frame i:nth-child(3) { right: -1px; bottom: -1px; transform: rotate(180deg); }
+.poster-frame i:nth-child(4) { left: -1px; bottom: -1px; transform: rotate(270deg); }
+#menu-top {
+  top: 43px;
+  left: auto;
+  right: 51px;
+  z-index: 2;
+}
+#menu-top .mini {
+  height: 38px;
+  padding: 0 17px;
+  border: 1px solid #bfa2698c;
+  border-radius: 2px;
+  color: #eadcb8;
+  background: #101d1bf0;
+  box-shadow: inset 0 0 0 3px #151d1a, 0 2px 7px #0008;
+}
+#menu-top .mini:hover { background: #293833; border-color: #f1d592; }
+#menu-panel, html.mob #menu-panel {
+  --notch: 18px;
+  --shape: polygon(var(--notch) 0, calc(100% - var(--notch)) 0, 100% var(--notch), 100% calc(100% - var(--notch)), calc(100% - var(--notch)) 100%, var(--notch) 100%, 0 calc(100% - var(--notch)), 0 var(--notch));
+  width: min(1320px, 91%);
+  top: auto;
+  bottom: 5.8%;
+  padding: 20px 43px 16px;
+  border: 0;
+  border-radius: 0;
+  color: var(--fs-ivory);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  filter: drop-shadow(0 14px 23px #000a);
+  isolation: isolate;
+}
+#menu-panel::before, #menu-panel::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: var(--shape);
+}
+#menu-panel::before {
+  inset: 0;
+  background: linear-gradient(113deg, #614b30, #d8bd83 15%, #76664c 36%, #b39a68 50%, #574b38 72%, #caad7b 89%, #6f603f);
+  /* 鏤空外框，讓設定盤背後仍透出封面的燈光。 */
+  clip-path: polygon(evenodd,
+    18px 0, calc(100% - 18px) 0, 100% 18px, 100% calc(100% - 18px),
+    calc(100% - 18px) 100%, 18px 100%, 0 calc(100% - 18px), 0 18px, 18px 0,
+    19px 2px, 2px 19px, 2px calc(100% - 19px), 19px calc(100% - 2px),
+    calc(100% - 19px) calc(100% - 2px), calc(100% - 2px) calc(100% - 19px),
+    calc(100% - 2px) 19px, calc(100% - 19px) 2px, 19px 2px);
+}
+#menu-panel::after {
+  inset: 2px;
+  --notch: 17px;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  background:
+    linear-gradient(90deg, transparent, #c9aa67 14%, #d9c596 50%, #c9aa67 86%, transparent) center 5px / 96% 1px no-repeat,
+    linear-gradient(90deg, transparent, #a98c53 20%, #a98c53 80%, transparent) center calc(100% - 5px) / 96% 1px no-repeat,
+    repeating-linear-gradient(116deg, transparent 0 5px, #fff2b002 6px 7px),
+    radial-gradient(ellipse at 16% 4%, #24362fb8, transparent 64%),
+    linear-gradient(105deg, #111d1ae8, #152320e8 58%, #111b19ee);
+}
+.menu-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin-bottom: 15px;
+}
+.menu-heading h2 {
+  margin: 0;
+  padding-left: .24em;
+  color: #f4dfad;
+  font: 800 30px/1.25 var(--fs-display);
+  letter-spacing: .24em;
+  text-shadow: 0 2px 2px #0008;
+}
+.menu-heading i {
+  position: relative;
+  flex: 1;
+  height: 7px;
+  background:
+    linear-gradient(90deg, #ae915412, #ad905575, #dbbf80) right center / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent, #c0a46eaa) right bottom / 52px 1px no-repeat;
+}
+.menu-heading i:last-child { transform: scaleX(-1); }
+.menu-heading i::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  background: #d8bc82;
+  transform: rotate(45deg);
+}
+.menu-fields {
+  display: grid;
+  grid-template-columns: 1.57fr 1fr;
+  gap: 40px;
+}
+.menu-match, .menu-tuners {
+  display: grid;
+  align-content: start;
+  gap: 15px;
+  min-width: 0;
+}
+.menu-tuners {
+  padding-left: 40px;
+  border-left: 1px solid #ab935c59;
+}
+.menu-field { min-width: 0; }
+.field-caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+#menu .mlab {
+  display: block;
+  width: auto;
+  margin: 0 0 7px;
+  color: #e5d5af;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: .09em;
+}
+#menu .mnote {
+  color: #bec9bd;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.menu-pair { display: grid; grid-template-columns: 1.2fr 1fr; gap: 26px; }
+#menu .seg {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  overflow: visible;
+  background: #091310;
+  border: 1px solid #b69a606b;
+  border-radius: 2px;
+}
+#menu .seg button {
+  position: relative;
+  min-width: 0;
+  height: 45px;
+  padding: 0 8px;
+  border: 0;
+  border-right: 1px solid #b69a604d;
+  background: linear-gradient(#1c2924, #15201d);
+  color: #e1ded0;
+  font-size: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#menu .seg button:last-child { border-right: 0; }
+#menu .seg button:not(:disabled):hover { color: #fff2d4; background: #354136; }
+#menu .seg button.on, #menu .seg button.on:hover {
+  color: #201c13;
+  background: linear-gradient(112deg, #bd9d62, #ecdaa9 52%, #c6ab71);
+  box-shadow: inset 0 0 0 1px #efddb2, inset 0 0 0 3px #c6ac75;
+  font-weight: 800;
+}
+#menu .seg button:disabled {
+  opacity: 1;
+  color: #7d8780;
+  background: repeating-linear-gradient(135deg, #cdb48607 0 1px, transparent 1px 6px), #151d1a;
+}
+#menu .mval, #menu #btn-mute {
+  width: auto;
+  color: #f1d6a0;
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+  font-weight: 600;
+}
+#menu #btn-mute {
+  min-height: 24px;
+  height: auto;
+  margin: -3px 0;
+  padding: 2px 9px;
+  border: 1px solid #af945865;
+  border-radius: 2px;
+  background: #101b17;
+  line-height: 1.2;
+}
+#menu #btn-mute:hover { background: #344034; }
+#menu input[type="range"] {
+  display: block;
+  width: 100%;
+  height: 45px;
+  margin: 0;
+  padding: 0 9px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: repeating-linear-gradient(90deg, #bcad8580 0 1px, transparent 1px 100%) left 9px bottom 7px / calc((100% - 18px) / 16) 5px repeat-x;
+  cursor: pointer;
+  accent-color: #d9bd7f;
+}
+#menu input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  border: 1px solid #9d895e;
+  border-radius: 4px;
+  background: #3b483c;
+  box-shadow: 0 1px 2px #000a;
+}
+#menu input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -10px;
+  border: 2px solid #d3b681;
+  border-radius: 50%;
+  background: radial-gradient(circle, #e6cb90 0 3px, #4d5845 4px 6px, #25362c 7px 9px, #91805c 10px);
+  box-shadow: 0 2px 5px #000a;
+}
+#menu input[type="range"]::-moz-range-track { height: 4px; border: 1px solid #9d895e; background: #3b483c; }
+#menu input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 2px solid #d3b681; background: radial-gradient(circle, #e6cb90 0 3px, #4d5845 4px 6px, #25362c 7px); border-radius: 50%; }
+.menu-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  margin-top: 19px;
+}
+.menu-actions::before, .menu-actions::after {
+  content: "";
+  flex: 1;
+  height: 9px;
+  background: var(--fsa18) center / 100% 100% no-repeat;
+  opacity: .68;
+}
+#menu .menu-actions .btn {
+  position: relative;
+  min-width: 245px;
+  height: 58px;
+  padding: 0 38px;
+  border: 1px solid #b69b68;
+  border-image: none;
+  border-radius: 2px;
+  background: linear-gradient(115deg, #384033, #1d2b24 60%, #344034);
+  box-shadow: inset 0 0 0 3px #142119, inset 0 0 0 4px #b89d644d, 0 3px 7px #0008;
+  color: #f8ebc7;
+  font: 800 25px/1 var(--fs-display);
+  letter-spacing: .16em;
+  text-indent: .16em;
+  filter: none;
+}
+#menu .menu-actions #btn-start {
+  min-width: 320px;
+  border-color: #dfbc80;
+  background: linear-gradient(110deg, #68262a, #8d3736 49%, #63232a);
+  box-shadow: inset 0 0 0 3px #4c1c21, inset 0 0 0 4px #c69b6c9c, 0 3px 8px #0009;
+}
+#menu .menu-actions .btn:hover { filter: brightness(1.14); }
+#menu .menu-actions .btn:active { transform: translateY(1px); }
+#menu-foot {
+  margin-top: 11px;
+  color: #bdc2b1;
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: center;
+}
+html.mob .poster-frame { inset: 10px; }
+html.mob #menu-top { right: 34px; top: 24px; }
+html.mob #menu-top .mini { height: 50px; font-size: 20px; }
+html.mob #menu-panel {
+  width: min(1280px, 95%);
+  bottom: 3%;
+  padding: 11px 32px 12px;
+}
+html.mob .menu-heading { margin-bottom: 6px; }
+html.mob .menu-heading h2 { font-size: 27px; }
+html.mob .menu-fields { gap: 30px; }
+html.mob .menu-pair { gap: 16px; }
+html.mob .menu-match, html.mob .menu-tuners { gap: 8px; }
+html.mob .menu-tuners { padding-left: 28px; }
+html.mob #menu .mlab { font-size: 21px; margin-bottom: 4px; }
+html.mob #menu .mnote { font-size: 17px; }
+html.mob #menu .seg button { height: 50px; font-size: 23px; }
+html.mob #menu input[type="range"] { height: 50px; }
+html.mob #menu .mval, html.mob #menu #btn-mute { font-size: 20px; }
+html.mob .menu-actions { margin-top: 11px; }
+html.mob #menu .menu-actions .btn { height: 64px; }
+html.mob #menu-foot { margin-top: 8px; font-size: 16px; }

@@ -4,202 +4,107 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
-import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { getBaselineRef, extractScriptsFromHtml, loadFSIntoVM } from './load_app.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
-
-function extractScripts(html) {
-  const scripts = [];
-  const re = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
-  let m;
-  while ((m = re.exec(html)) !== null) {
-    scripts.push(m[1]);
-  }
-  return scripts;
-}
-
-function extractCssVars(html) {
-  const vars = {};
-  const re = /(--fsa\d+)\s*:\s*url\(([^)]+)\)/g;
-  let m;
-  while ((m = re.exec(html)) !== null) {
-    vars[m[1]] = m[2].trim();
-  }
-  return vars;
-}
-
-function extractAppleTouchIcon(html) {
-  const m = html.match(/<link\b[^>]*rel="apple-touch-icon"[^>]*href="([^"]+)"/i);
-  return m ? m[1] : null;
-}
-
-function loadHeadlessFS(html) {
-  const scripts = extractScripts(html);
-  const blobStore = new Map();
-  let blobSeq = 0;
-
-  class MockBlob {
-    constructor(parts, opts = {}) {
-      this.parts = parts;
-      this.type = opts.type || '';
-      const bufs = parts.map((p) => (p instanceof Uint8Array ? Buffer.from(p) : Buffer.from(String(p))));
-      this.buffer = Buffer.concat(bufs);
-      this.size = this.buffer.length;
-    }
-  }
-
-  const sandbox = {
-    console,
-    setTimeout,
-    clearTimeout,
-    setInterval,
-    clearInterval,
-    Promise,
-    Uint8Array,
-    ArrayBuffer,
-    Math,
-    Date,
-    JSON,
-    Object,
-    Array,
-    String,
-    Number,
-    Boolean,
-    RegExp,
-    Error,
-    TypeError,
-    Map,
-    Set,
-    atob: (b64) => Buffer.from(b64, 'base64').toString('binary'),
-    btoa: (bin) => Buffer.from(bin, 'binary').toString('base64'),
-    Blob: MockBlob,
-    URL: {
-      createObjectURL(blob) {
-        const u = `blob:mock/${++blobSeq}`;
-        blobStore.set(u, blob);
-        return u;
-      },
-      revokeObjectURL(u) {
-        blobStore.delete(u);
-      }
-    },
-    location: { href: 'http://localhost/', protocol: 'http:' },
-    navigator: { userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)', maxTouchPoints: 5 },
-    matchMedia: () => ({ matches: false, addEventListener() {} }),
-    addEventListener() {},
-    removeEventListener() {},
-    localStorage: {
-      _m: new Map(),
-      getItem(k) { return this._m.has(k) ? this._m.get(k) : null; },
-      setItem(k, v) { this._m.set(k, String(v)); },
-      removeItem(k) { this._m.delete(k); }
-    },
-    document: {
-      documentElement: { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: { setProperty() {} } },
-      addEventListener() {},
-      removeEventListener() {},
-      getElementById: () => null,
-      querySelector: () => null,
-      querySelectorAll: () => [],
-      hidden: false
-    }
-  };
-  sandbox.window = sandbox;
-  sandbox.globalThis = sandbox;
-  sandbox.self = sandbox;
-
-  const ctx = vm.createContext(sandbox);
-  // Load all scripts except the viewport-only script if needed; actually all scripts should parse & load cleanly without DOMContentLoaded firing
-  for (let i = 0; i < scripts.length; i++) {
-    const code = scripts[i];
-    // Skip only the first tiny viewport script if it expects innerWidth/document.body immediately, or provide innerWidth
-    sandbox.innerWidth = 1024;
-    sandbox.innerHeight = 768;
-    new vm.Script(code, { filename: `script_${i}.js` }).runInContext(ctx);
-  }
-  return { FS: sandbox.FS, blobStore, scripts };
-}
 
 function sha256(bufOrStr) {
   return crypto.createHash('sha256').update(bufOrStr).digest('hex');
 }
 
-const origHtml = execSync('git show main:index.html', { cwd: REPO_ROOT, maxBuffer: 64 * 1024 * 1024 }).toString('utf8');
-const optHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+const baseline = getBaselineRef(REPO_ROOT);
+assert.ok(baseline, 'Expected a monolithic baseline git ref (upstream/main or main) for parity verification');
 
-const origEnv = loadHeadlessFS(origHtml);
-const optEnv = loadHeadlessFS(optHtml);
+const modHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+const modScripts = extractScriptsFromHtml(modHtml, REPO_ROOT);
+const origScripts = extractScriptsFromHtml(baseline.html);
 
-test('All inline <script> blocks in optimized index.html pass JS syntax validation', () => {
-  const scripts = extractScripts(optHtml);
-  assert.ok(scripts.length >= 2, 'Expected inline scripts in index.html');
-  scripts.forEach((code, idx) => {
-    assert.doesNotThrow(() => new vm.Script(code, { filename: `opt_script_${idx}.js` }));
-  });
-});
+const origEnv = loadFSIntoVM(origScripts);
+const modEnv = loadFSIntoVM(modScripts);
 
-test('Embedded CSS data URIs (--fsa0..--fsa22) and apple-touch-icon are byte-for-byte identical to main', () => {
-  const origVars = extractCssVars(origHtml);
-  const optVars = extractCssVars(optHtml);
-  const origKeys = Object.keys(origVars).sort();
-  const optKeys = Object.keys(optVars).sort();
-  assert.deepEqual(optKeys, origKeys, 'CSS asset variable keys must match');
-  assert.ok(origKeys.length >= 20, `Expected >=20 CSS asset vars, got ${origKeys.length}`);
-  for (const k of origKeys) {
-    assert.equal(sha256(optVars[k]), sha256(origVars[k]), `CSS variable ${k} must be byte-for-byte identical`);
+test('All modular JS files referenced by index.html exist and pass syntax validation', () => {
+  assert.ok(modScripts.length >= 12, `Expected >=12 modular JS scripts, got ${modScripts.length}`);
+  for (const s of modScripts) {
+    assert.doesNotThrow(() => new vm.Script(s.code, { filename: s.name }));
   }
-  const origIcon = extractAppleTouchIcon(origHtml);
-  const optIcon = extractAppleTouchIcon(optHtml);
-  assert.ok(origIcon && optIcon, 'apple-touch-icon must exist');
-  assert.equal(sha256(optIcon), sha256(origIcon), 'apple-touch-icon data URI must be byte-for-byte identical');
 });
 
-test('FS.ASSETS contains exact same 199 files with identical base64 content, and FS.asset() decodes byte-for-byte accurately while freeing heap strings', () => {
+test('All CSS stylesheets, apple-touch-icon, and --fsa0..--fsa22 asset files referenced exist on disk', () => {
+  const cssLinks = [...modHtml.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/gi)].map((m) => m[1]);
+  assert.equal(cssLinks.length, 5, 'Expected 5 modular CSS stylesheets');
+  for (const href of cssLinks) {
+    assert.ok(fs.existsSync(path.join(REPO_ROOT, href)), `Missing stylesheet: ${href}`);
+  }
+
+  const iconMatch = modHtml.match(/<link\b[^>]*rel="apple-touch-icon"[^>]*href="([^"]+)"/i);
+  assert.ok(iconMatch, 'Expected apple-touch-icon link');
+  const iconAbs = path.join(REPO_ROOT, iconMatch[1]);
+  assert.ok(fs.existsSync(iconAbs), `Missing icon file: ${iconMatch[1]}`);
+
+  // Verify apple-touch-icon PNG matches baseline data URI byte-for-byte
+  const origIconMatch = baseline.html.match(/<link\b[^>]*rel="apple-touch-icon"[^>]*href="data:image\/png;base64,([^"]+)"/i);
+  assert.ok(origIconMatch, 'Expected baseline apple-touch-icon data URI');
+  assert.equal(
+    sha256(fs.readFileSync(iconAbs)),
+    sha256(Buffer.from(origIconMatch[1], 'base64')),
+    'apple-touch-icon.png must match baseline byte-for-byte'
+  );
+
+  // Verify all 23 CSS --fsa0..--fsa22 files match baseline data URIs byte-for-byte
+  const tokensCss = fs.readFileSync(path.join(REPO_ROOT, 'css/tokens.css'), 'utf8');
+  const modVars = Object.fromEntries(
+    [...tokensCss.matchAll(/(--fsa\d+)\s*:\s*url\(["']?\.\.\/([^)"']+)["']?\)/g)].map((m) => [m[1], m[2]])
+  );
+  const origVars = Object.fromEntries(
+    [...baseline.html.matchAll(/(--fsa\d+)\s*:\s*url\(["']?data:[^;]+;base64,([^)"']+)["']?\)/g)].map((m) => [m[1], m[2]])
+  );
+
+  assert.deepEqual(Object.keys(modVars).sort(), Object.keys(origVars).sort(), 'CSS --fsa variable keys must match');
+  assert.equal(Object.keys(modVars).length, 23, 'Expected 23 --fsa CSS asset variables');
+
+  for (const [k, rel] of Object.entries(modVars)) {
+    const abs = path.join(REPO_ROOT, rel);
+    assert.ok(fs.existsSync(abs), `Missing CSS asset file ${rel} for ${k}`);
+    assert.equal(
+      sha256(fs.readFileSync(abs)),
+      sha256(Buffer.from(origVars[k], 'base64')),
+      `Binary content mismatch for ${k} (${rel})`
+    );
+  }
+});
+
+test('All 199 extracted assets/ files match original FS.ASSETS byte-for-byte and FS.asset() resolves cleanly', () => {
   const origAssets = origEnv.FS.ASSETS;
-  const optAssets = optEnv.FS.ASSETS;
   const origKeys = Object.keys(origAssets).sort();
-  const optKeys = Object.keys(optAssets).sort();
+  assert.equal(origKeys.length, 199, 'Expected 199 bundled assets in baseline');
 
-  assert.deepEqual(optKeys, origKeys, 'Asset manifest keys must match main');
-  assert.equal(origKeys.length, 199, 'Expected 199 bundled assets');
+  // Modular mode has no giant in-memory FS.ASSETS payload; FS.asset(p) resolves direct file paths
+  assert.equal(modEnv.FS.ASSETS, undefined, 'Modular mode should not bundle base64 FS.ASSETS into JS heap');
 
-  // Verify every single asset raw base64 + mime matches before decoding
-  for (const k of origKeys) {
-    assert.equal(optAssets[k].type, origAssets[k].type, `MIME mismatch for ${k}`);
-    assert.equal(sha256(optAssets[k].b64), sha256(origAssets[k].b64), `Base64 payload mismatch for ${k}`);
+  for (const rel of origKeys) {
+    const abs = path.join(REPO_ROOT, rel);
+    assert.ok(fs.existsSync(abs), `Missing extracted asset file: ${rel}`);
+    const expectedBytes = Buffer.from(origAssets[rel].b64, 'base64');
+    const actualBytes = fs.readFileSync(abs);
+    assert.equal(Buffer.compare(actualBytes, expectedBytes), 0, `Byte mismatch for extracted asset ${rel}`);
+    assert.equal(modEnv.FS.asset(rel), rel, `Modular FS.asset(${rel}) must resolve to relative path`);
   }
 
-  // Exercise optFS.asset() across ALL 199 assets and verify decoded binary bytes match original base64 bytes
-  let freedBytes = 0;
-  for (const k of origKeys) {
-    const expectedBytes = Buffer.from(origAssets[k].b64, 'base64');
-    const b64Len = optAssets[k].b64.length;
-    const url1 = optEnv.FS.asset(k);
-    assert.ok(url1.startsWith('blob:mock/'), `Expected blob URL for ${k}, got ${url1}`);
-
-    const blob = optEnv.blobStore.get(url1);
-    assert.ok(blob, `Blob must exist for ${k}`);
-    assert.equal(blob.type, origAssets[k].type, `Blob MIME mismatch for ${k}`);
-    assert.equal(Buffer.compare(blob.buffer, expectedBytes), 0, `Decoded binary mismatch for ${k}`);
-
-    // Verify heap cleanup freed base64 string from FS.ASSETS
-    assert.equal(k in optAssets, false, `Base64 entry for ${k} should be deleted after blob creation`);
-    freedBytes += b64Len;
-
-    // Repeated calls must return identical cached blob URL without error
-    const url2 = optEnv.FS.asset(k);
-    assert.equal(url2, url1, `Repeated FS.asset(${k}) must return cached blob URL`);
-  }
-
-  assert.equal(Object.keys(optAssets).length, 0, 'All 199 base64 strings should be released after full asset decode');
-  assert.ok(freedBytes > 10_000_000, `Expected >10MB base64 strings freed, got ${freedBytes}`);
+  // Also verify S.asset() single-file fallback path still decodes & frees base64 strings cleanly when FS.ASSETS is provided
+  const sampleKey = origKeys[0];
+  modEnv.FS.ASSETS = { [sampleKey]: { ...origAssets[sampleKey] } };
+  const blobUrl = modEnv.FS.asset(sampleKey);
+  assert.ok(blobUrl.startsWith('blob:mock/'));
+  assert.equal(sampleKey in modEnv.FS.ASSETS, false, 'Single-file mode must delete base64 entry after Blob creation');
+  assert.equal(modEnv.FS.asset(sampleKey), blobUrl, 'Repeated single-file FS.asset() must return cached Blob URL');
+  delete modEnv.FS.ASSETS;
 });
 
-test('Core game data tables (Cards, Roles, Skills, Guides, Tutorials, Constants) are 100% identical to main', () => {
+test('Core game data tables (Cards, Roles, Skills, Guides, Tutorials, Constants) are 100% identical to baseline', () => {
   const o = origEnv.FS;
-  const n = optEnv.FS;
+  const n = modEnv.FS;
 
   const plainKeys = [
     'VERSION', 'CAMP', 'CAMP_COLOR', 'MODE_TEXT', 'NAMES',
@@ -209,21 +114,18 @@ test('Core game data tables (Cards, Roles, Skills, Guides, Tutorials, Constants)
   ];
 
   for (const key of plainKeys) {
-    assert.ok(o[key] !== undefined, `Expected FS.${key} in main`);
+    assert.ok(o[key] !== undefined, `Expected FS.${key} in baseline`);
     assert.deepEqual(
       JSON.parse(JSON.stringify(n[key])),
       JSON.parse(JSON.stringify(o[key])),
-      `FS.${key} differs from main`
+      `FS.${key} differs from baseline`
     );
   }
 
   assert.equal(n.Cards.length, 87, 'Expected 87 cards');
   assert.equal(n.Roles.length, 25, 'Expected 25 roles');
-
-  // Verify RoleById map completeness
   assert.deepEqual(Object.keys(n.RoleById).sort(), Object.keys(o.RoleById).sort());
 
-  // Verify Tutorial lessons metadata & step counts match
   assert.equal(n.Tut.lessons.length, o.Tut.lessons.length, 'Tutorial lesson count must match');
   for (let i = 0; i < o.Tut.lessons.length; i++) {
     const ol = o.Tut.lessons[i];

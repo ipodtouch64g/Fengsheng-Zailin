@@ -262,7 +262,7 @@ def profile_variant(browser, base_url, variant_key, filename, force_eco, out_dir
             charMut,
             fitCalls,
             logLines: g.logLines.length,
-            remainingAssets: Object.keys(FS.ASSETS).length,
+            remainingAssets: Object.keys(FS.ASSETS || {}).length,
             acCreatedAfterGame: window.__acCreated
           };
         }""")
@@ -399,9 +399,9 @@ def profile_variant(browser, base_url, variant_key, filename, force_eco, out_dir
     cdp.send("HeapProfiler.collectGarbage")
     heap_before_all = round(get_cdp_metrics(cdp)["JSHeapUsedSize"] / (1024 * 1024), 2)
     assets_stat = page.evaluate("""() => {
-      const keys = Object.keys(FS.ASSETS);
+      const keys = Object.keys(FS.ASSETS || {});
       keys.forEach(k => FS.asset(k));
-      return { decodedNow: keys.length, remainingKeys: Object.keys(FS.ASSETS).length };
+      return { decodedNow: keys.length, remainingKeys: Object.keys(FS.ASSETS || {}).length };
     }""")
     cdp.send("HeapProfiler.collectGarbage")
     page.wait_for_timeout(100)
@@ -434,39 +434,62 @@ def main():
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmp_path = Path(tmpdir)
-        orig_bytes = subprocess.check_output(
-            ["git", "show", "main:index.html"], cwd=str(REPO_ROOT)
-        )
-        (tmp_path / "orig.html").write_bytes(orig_bytes)
-        (tmp_path / "opt.html").write_bytes((REPO_ROOT / "index.html").read_bytes())
+    baseline_bytes = None
+    for ref in ("upstream/main", "main"):
+        try:
+            raw = subprocess.check_output(
+                ["git", "show", f"{ref}:index.html"],
+                cwd=str(REPO_ROOT),
+                stderr=subprocess.DEVNULL,
+            )
+            if b"FS.ASSETS" in raw:
+                baseline_bytes = raw
+                break
+        except subprocess.CalledProcessError:
+            continue
+    assert baseline_bytes, "No monolithic baseline git ref found"
 
-        handler = lambda *a, **kw: QuietHandler(*a, directory=str(tmp_path), **kw)
-        server = ThreadedHTTPServer(("127.0.0.1", 0), handler)
-        port = server.server_address[1]
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        base_url = f"http://127.0.0.1:{port}"
+    class DualHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, directory=str(REPO_ROOT), **kw)
 
-        results = {
-            "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "viewport": "1024x768 @2x (iPad touch emulation)",
-            "browser": "Chromium Headless (Playwright + CDP)",
-            "variants": {},
-        }
+        def log_message(self, format, *args):
+            pass
 
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
-            for key, fname in [
-                ("baseline_main", "orig.html"),
-                ("optimized", "opt.html"),
-            ]:
-                print(f"[profile] Running {key}...", flush=True)
-                results["variants"][key] = profile_variant(browser, base_url, key, fname, None, out_dir)
-            browser.close()
+        def do_GET(self):
+            if self.path.split("?", 1)[0] == "/__baseline.html":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(baseline_bytes)))
+                self.end_headers()
+                self.wfile.write(baseline_bytes)
+                return
+            super().do_GET()
 
-        server.shutdown()
-        server.server_close()
+    server = ThreadedHTTPServer(("127.0.0.1", 0), DualHandler)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base_url = f"http://127.0.0.1:{port}"
+
+    results = {
+        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "viewport": "1024x768 @2x (iPad touch emulation)",
+        "browser": "Chromium Headless (Playwright + CDP)",
+        "variants": {},
+    }
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        for key, fname in [
+            ("baseline_main", "__baseline.html"),
+            ("optimized", "index.html"),
+        ]:
+            print(f"[profile] Running {key}...", flush=True)
+            results["variants"][key] = profile_variant(browser, base_url, key, fname, None, out_dir)
+        browser.close()
+
+    server.shutdown()
+    server.server_close()
 
     summary_path = out_dir / "profile_summary.json"
     summary_path.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
