@@ -1,0 +1,20 @@
+{
+  "name": "風聲再臨 單機版",
+  "short_name": "風聲再臨",
+  "description": "風聲再臨桌遊單機同人版（基礎牌 87 張、25 位角色、離線可玩）",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0b1412",
+  "theme_color": "#0b1412",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "assets/ui/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

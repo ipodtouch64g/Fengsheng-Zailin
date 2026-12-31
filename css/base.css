@@ -619,14 +619,14 @@ html.mob #modal .rph-card .rp-art { height: 150px; }
 #me .me-note .mis-line { line-height: 1.15; }
 #me .me-note .mis-line .mis { font-size: .8em; }
 #me .me-note .mis-line .mis.long { font-size: .66em; }
-/* 成功接收：牌桌中央大張顯示收到的情報 */
-#fx .recv-big { position: absolute; transform: translate(-50%, -50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 20px 12px;
+/* 成功接收：牌桌中央大張顯示收到的情報（改用 GPU translate3d 移動） */
+#fx .recv-big { position: absolute; left: 0; top: 0; transform: translate3d(var(--rx, 0px), var(--ry, 0px), 0) translate(-50%, -50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 20px 12px;
   border-radius: 14px; background: rgba(8, 12, 10, .86); border: 2px solid #c9a65f; box-shadow: 0 12px 40px #000; pointer-events: none;
-  transition: left .34s ease-in, top .34s ease-in, transform .34s ease-in, opacity .34s ease-in; animation: rbIn .25s ease-out; }
+  transition: transform .34s ease-in, opacity .34s ease-in; animation: rbIn .25s ease-out; }
 #fx .recv-big.red { border-color: #e0574b; } #fx .recv-big.blue { border-color: #5aa0e0; } #fx .recv-big.dual { border-color: #57e6a2; } #fx .recv-big.black { border-color: #9aa0a6; box-shadow: 0 0 0 3px #7a1d18, 0 12px 40px #000; }
 #fx .recv-big .rb-cap { font-size: 1.2em; color: #f3e6c4; text-align: center; line-height: 1.4; white-space: nowrap; }
-#fx .recv-big.fly { transform: translate(-50%, -50%) scale(.18); opacity: 0; }
-@keyframes rbIn { from { transform: translate(-50%, -50%) scale(.7); } to { transform: translate(-50%, -50%) scale(1); } }
+#fx .recv-big.fly { transform: translate3d(var(--rx, 0px), var(--ry, 0px), 0) translate(-50%, -50%) scale(.18); opacity: 0; }
+@keyframes rbIn { from { transform: translate3d(var(--rx, 0px), var(--ry, 0px), 0) translate(-50%, -50%) scale(.7); } to { transform: translate3d(var(--rx, 0px), var(--ry, 0px), 0) translate(-50%, -50%) scale(1); } }
 html.mob #fx .recv-big .rb-cap { font-size: 1.3em; }
 /* 技能第一次發動的效果說明 */
 #toast .skilltext { margin: 8px auto 6px; max-width: 900px; text-align: left; font-size: .9em; line-height: 1.55; color: #f1e8cf; }
@@ -908,7 +908,14 @@ html:not(.mob) #me .me-note .mis-line .gbtn.gb-mis { width: 18px; height: 18px; 
 #deckinfo .di-deck, #deckinfo .di-disc { display: inline-block; border-radius: 6px; transition: background .3s; }
 #deckinfo .di-deck small { font-size: .8em; color: #ffb4a8; margin-left: 2px; }
 #deckinfo .bump { animation: diBump .7s ease; }
+#deckinfo .bump2 { animation: diBump2 .7s ease; }
 @keyframes diBump { 0% { background: rgba(255, 215, 106, 0); } 30% { background: rgba(255, 215, 106, .45); } 100% { background: rgba(255, 215, 106, 0); } }
+@keyframes diBump2 { 0% { background: rgba(255, 215, 106, 0); } 30% { background: rgba(255, 215, 106, .45); } 100% { background: rgba(255, 215, 106, 0); } }
+@keyframes fsFly { from { transform: translate3d(var(--fx0), var(--fy0), 0) translate(-50%, -50%) scale(var(--fk0, 1)); } to { transform: translate3d(var(--fx1), var(--fy1), 0) translate(-50%, -50%) scale(var(--fk1, 1)); } }
+@keyframes fsFadeFly { from { transform: translate3d(var(--fx0), var(--fy0), 0) translate(-50%, -50%) scale(var(--fk0, 1)); opacity: 1; } to { transform: translate3d(var(--fx1), var(--fy1), 0) translate(-50%, -50%) scale(var(--fk1, 1)); opacity: 0; } }
+@keyframes fsFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fsFadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes fsSkPop { 0% { transform: translate3d(var(--fx0), var(--fy0), 0) translate(-50%, -50%); opacity: 1; } 70% { transform: translate3d(var(--fxm), var(--fym), 0) translate(-50%, -50%); opacity: 1; } 100% { transform: translate3d(var(--fx1), var(--fy1), 0) translate(-50%, -50%); opacity: 0; } }
 #fx .flymore { position: absolute; left: 0; top: 0; z-index: 39; transform: translate(-50%, -50%); padding: 2px 10px; border-radius: 12px; background: rgba(0, 0, 0, .75); color: #ffd76a; font-weight: 900; font-size: 20px; pointer-events: none; }
 #fx .pile-tag { position: absolute; z-index: 39; transform: translate(-50%, -50%); padding: 3px 12px; border-radius: 10px; background: rgba(0, 0, 0, .78); color: #e8dcb8; font-size: 15px; white-space: nowrap; pointer-events: none; animation: pileTag 1.8s ease forwards; }
 #fx .pile-tag.rm { color: #c9b8ff; }

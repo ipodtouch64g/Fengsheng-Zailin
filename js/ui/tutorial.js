@@ -323,7 +323,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
   };
   view.wrong = function (run, st) {
     var h = box && box.querySelector('.tb-hint');
-    if (h) { h.textContent = st.hint || '照上面的說明做喔。'; h.classList.remove('flash'); void h.offsetWidth; h.classList.add('flash'); }
+    if (h) {
+      h.textContent = st.hint || '照上面的說明做喔。';
+      if (h.animate) h.animate([{ opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }], { duration: 500, iterations: 2 });
+      else { h.classList.remove('flash'); requestAnimationFrame(function () { h.classList.add('flash'); }); }
+    }
     return Promise.resolve();
   };
   view.clear = hideBox;
@@ -352,7 +356,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     });
   };
   view.free = function (run, g, p, req) { return UI.ask(g, p, req); };
-  view.refresh = function () { UI.renderAll(); UI.layoutSeats(); };
+  view.refresh = function () { UI.renderAll(); UI.layoutSeats(true); };
   view.end = function (run, st) {
     var nx = T.nextOf(run.L.id);
     if (!st.fail) T.markDone(run.L.id);

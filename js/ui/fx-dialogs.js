@@ -6,9 +6,14 @@ var FS = globalThis.FS || (globalThis.FS = {});
   var $ = U.$, el = U.el, esc = U.esc, sleep = U.sleep, pad = U.pad, N = U.N, center = U.center, NS = U.NS;
 
   // ---------- 出牌與技能的動作（2026-11-25：慢慢打出來、慢慢結算） ----------
+  function setFlyVars(el0, x0, y0, k0, x1, y1, k1) {
+    var st = el0.style;
+    st.setProperty('--fx0', x0 + 'px'); st.setProperty('--fy0', y0 + 'px'); st.setProperty('--fk0', String(k0));
+    st.setProperty('--fx1', x1 + 'px'); st.setProperty('--fy1', y1 + 'px'); st.setProperty('--fk1', String(k1));
+  }
   function seatCenter(seat) {   // 玩家在畫面上的位置：自己＝手牌區中央，別人＝頭像
     if (seat === UI.me) { var h = $('hand'); return h && h.children.length ? center(h) : center(UI.frames[UI.me]); }
-    var f = UI.frames[seat]; return f ? center(f.querySelector('.av') || f) : null;
+    var f = UI.frames[seat]; return f ? center((f._e && f._e.av) || f.querySelector('.av') || f) : null;
   }
   // 出牌：牌從使用者那裡（自己＝手上那張牌的位置）慢慢飛到桌心的位置，落下後才顯示桌上的牌
   UI.flyCardIn = async function (box, seat, card, secret) {
@@ -19,12 +24,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (!from) { box.style.visibility = ''; return; }
     if (hc) { hc.style.visibility = 'hidden'; $('hand')._handKey = ''; }
     var fly = UI.cardEl(card, 'mid', secret); fly.classList.add('flycard');
-    fly.style.transform = 'translate3d(' + from.x + 'px,' + from.y + 'px,0) translate(-50%,-50%) scale(' + k + ')';
-    $('fx').appendChild(fly);
     var ms = Math.round(750 * UI.pace());
-    fly.style.transition = 'transform ' + ms + 'ms cubic-bezier(.25,.7,.3,1)';
-    void fly.offsetWidth;
-    fly.style.transform = 'translate3d(' + to.x + 'px,' + to.y + 'px,0) translate(-50%,-50%) scale(1)';
+    setFlyVars(fly, from.x, from.y, k, to.x, to.y, 1);
+    fly.style.animation = 'fsFly ' + ms + 'ms cubic-bezier(.25,.7,.3,1) forwards';
+    $('fx').appendChild(fly);
     await sleep(ms + 30);
     if (fly.parentNode) fly.parentNode.removeChild(fly);
     box.style.visibility = '';
@@ -101,50 +104,51 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var di = $('deckinfo'), s = di && di.querySelector(which === 'deck' ? '.di-deck' : '.di-disc');
     return center(s || di);
   }
-  function pileBump(which) {   // 牌飛進／飛出時，計數閃一下
-    var s = $('deckinfo') && $('deckinfo').querySelector(which === 'deck' ? '.di-deck' : '.di-disc'); if (!s) return;
-    s.classList.remove('bump'); void s.offsetWidth; s.classList.add('bump');
+  function pileBump(which) {   // 牌飛進／飛出時，計數閃一下（交替兩個同名 keyframe，零 reflow 零 WAAPI 開銷）
+    var di = $('deckinfo'), s = di && di.querySelector(which === 'deck' ? '.di-deck' : '.di-disc');
+    if (!s) return;
+    s._bf = !s._bf;
+    s.classList.toggle('bump', s._bf);
+    s.classList.toggle('bump2', !s._bf);
   }
   // 一組牌從 a 飛到 b（舞台座標）。faces＝要顯示牌面的牌（沒有就是牌背）；最多畫 4 張、左右錯開。k0／k1＝起點／終點的大小（以小牌為 1）
   UI.flyGroup = async function (a, b, n, faces, o) {
     if (!a || !b || !(n > 0)) return;
     o = o || {};
-    var cnt = Math.min(4, n), els = [], ms = Math.round((o.ms || 650) * UI.pace()), gap = o.gap == null ? 18 : o.gap;
+    var cnt = Math.min(4, n), els = [], toTfs = [], ms = Math.round((o.ms || 650) * UI.pace()), gap = o.gap == null ? 18 : o.gap;
     var fi = o.fadeIn ? Math.round(300 * UI.pace()) : 0;
-    var MOVE = 'transform ' + ms + 'ms cubic-bezier(.25,.7,.3,1), opacity ' + ms + 'ms ease';
+    var k0 = o.k0 || 0.8, k1 = o.k1 || 0.8, frag = document.createDocumentFragment();
+    var moveAnim = (o.fade ? 'fsFadeFly ' : 'fsFly ') + ms + 'ms cubic-bezier(.25,.7,.3,1) forwards';
     for (var i = 0; i < cnt; i++) {
       var e = faces && faces[i] ? UI.cardEl(faces[i], 'small') : el('div', 'card small flyback'), dx = (i - (cnt - 1) / 2) * gap;
       e.classList.add('flycard');
-      e.style.transform = 'translate3d(' + (a.x + dx) + 'px,' + a.y + 'px,0) translate(-50%,-50%) scale(' + (o.k0 || 0.8) + ')';
-      e.style.transition = fi ? 'opacity ' + fi + 'ms ease' : MOVE;
-      if (fi) e.style.opacity = '0';
-      $('fx').appendChild(e); els.push(e);
+      setFlyVars(e, a.x + dx, a.y, k0, b.x + dx, b.y, k1);
+      e.style.transform = 'translate3d(' + (a.x + dx) + 'px,' + a.y + 'px,0) translate(-50%,-50%) scale(' + k0 + ')';
+      e.style.animation = fi ? ('fsFadeIn ' + fi + 'ms ease forwards') : moveAnim;
+      frag.appendChild(e); els.push(e);
+      toTfs.push('translate3d(' + (b.x + dx) + 'px,' + b.y + 'px,0) translate(-50%,-50%) scale(' + k1 + ')');
     }
     if (n > cnt) {
       var more = el('div', 'flymore', '×' + n);
+      setFlyVars(more, a.x, a.y, 1, b.x, b.y, 1);
       more.style.transform = 'translate3d(' + a.x + 'px,' + a.y + 'px,0) translate(-50%,-50%)';
-      more.style.transition = els[0].style.transition;
-      if (fi) more.style.opacity = '0';
-      $('fx').appendChild(more); els.push(more);
+      more.style.animation = fi ? ('fsFadeIn ' + fi + 'ms ease forwards') : moveAnim;
+      frag.appendChild(more); els.push(more);
+      toTfs.push('translate3d(' + b.x + 'px,' + b.y + 'px,0) translate(-50%,-50%)');
     }
-    void $('fx').offsetWidth;
+    $('fx').appendChild(frag);
     if (fi) {   // 在起點憑空淡入（使用者 2026-11-27：抽牌從中心點淡入再進入玩家）
-      els.forEach(function (e) { e.style.opacity = '1'; });
       await sleep(fi + 60);
-      els.forEach(function (e) { e.style.transition = MOVE; });
-      void $('fx').offsetWidth;
+      for (var j = 0; j < els.length; j++) els[j].style.animation = moveAnim;
     }
-    els.forEach(function (e, i) {
-      var isMore = e.classList.contains('flymore');
-      var dx = isMore ? 0 : (i - (cnt - 1) / 2) * gap;
-      e.style.transform = 'translate3d(' + (b.x + dx) + 'px,' + b.y + 'px,0) translate(-50%,-50%)' + (isMore ? '' : ' scale(' + (o.k1 || 0.8) + ')');
-      if (o.fade) e.style.opacity = '0';
-    });
     await sleep(ms + 30);
     if (o.linger) {   // 到了之後停一會兒再淡出
       await sleep(Math.round(o.linger * UI.pace()));
       var fo = Math.round(550 * UI.pace());
-      els.forEach(function (e) { e.style.transition = 'opacity ' + fo + 'ms ease'; e.style.opacity = '0'; });
+      for (var l = 0; l < els.length; l++) {
+        els[l].style.transform = toTfs[l];
+        els[l].style.animation = 'fsFadeOut ' + fo + 'ms ease forwards';
+      }
       await sleep(fo + 30);
     }
     els.forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
@@ -158,36 +162,41 @@ var FS = globalThis.FS || (globalThis.FS = {});
   // 桌心用過的牌收走：進了棄牌堆的明牌飛進棄牌堆；試探、秘密下達蓋著移出遊戲（不進棄牌堆）
   function sweepPlayed() {
     var g = UI.game, pl = $('played'); if (!g || !pl || !pl.children.length || !$('deckinfo')) return;
-    var inD = {}, inR = {}, rem = 0, dst = pilePt('disc'), remAt = null, sent = 0;
+    var inD = {}, inR = {}, rem = 0, remAt = null, sent = 0;
     g.discard.forEach(function (c) { inD[c.id] = 1; }); (g.removed || []).forEach(function (c) { inR[c.id] = 1; });
-    var ms = Math.round(600 * UI.pace());
+    var ms = Math.round(600 * UI.pace()), jobs = [];
+    // 先批次讀座標，再批次寫入與啟動純 CSS GPU 動畫（零 reflow）
     Array.prototype.forEach.call(pl.querySelectorAll('.card'), function (ce) {
       var id = +String(ce.dataset.tip || '').slice(1); if (!inD[id] && !inR[id]) return;
-      var a = center(ce), f = inR[id] ? el('div', 'card mid flyback') : ce.cloneNode(true);
-      f.classList.remove('x-void'); f.classList.add('flycard');
-      f.style.transform = 'translate3d(' + a.x + 'px,' + a.y + 'px,0) translate(-50%,-50%) scale(1)';
-      f.style.transition = 'transform ' + ms + 'ms ease, opacity ' + ms + 'ms ease';
-      $('fx').appendChild(f); void f.offsetWidth;
-      if (inR[id]) { rem++; remAt = remAt || a; f.style.opacity = '0'; f.style.transform = 'translate3d(' + a.x + 'px,' + (a.y - 40) + 'px,0) translate(-50%,-50%) scale(.7)'; }
-      else { sent++; f.style.opacity = '0'; f.style.transform = 'translate3d(' + a.x + 'px,' + a.y + 'px,0) translate(-50%,-50%) scale(.85)'; }   // 進棄牌堆：在桌心原地淡出
-      setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, ms + 60);
+      jobs.push({ ce: ce, a: center(ce), isRem: !!inR[id] });
     });
+    if (!jobs.length) return;
+    var frag = document.createDocumentFragment(), created = [];
+    jobs.forEach(function (j) {
+      var a = j.a, f = j.isRem ? el('div', 'card mid flyback') : j.ce.cloneNode(true);
+      f.classList.remove('x-void'); f.classList.add('flycard');
+      setFlyVars(f, a.x, a.y, 1, a.x, j.isRem ? a.y - 40 : a.y, j.isRem ? 0.7 : 0.85);
+      f.style.animation = 'fsFadeFly ' + ms + 'ms ease forwards';
+      frag.appendChild(f); created.push(f);
+      if (j.isRem) { rem++; remAt = remAt || a; } else sent++;
+    });
+    $('fx').appendChild(frag);
+    setTimeout(function () { created.forEach(function (f) { if (f.parentNode) f.parentNode.removeChild(f); }); }, ms + 60);
     if (sent) setTimeout(function () { pileBump('disc'); }, ms);
     if (rem) tagAt({ x: remAt.x, y: remAt.y + 90 }, '蓋著移出遊戲（試探／秘密下達，不進棄牌堆）', 'rm');
   }
   // 手牌在兩個人之間移動：牌背從 from 慢慢飛到 to（一次最多畫 3 張，錯開一點）
   UI.flyBacks = async function (from, to, n, face) {
     var a = seatCenter(from), b = seatCenter(to); if (!a || !b) return;
-    var ms = Math.round(600 * UI.pace()), els = [];
+    var ms = Math.round(600 * UI.pace()), els = [], frag = document.createDocumentFragment();
     for (var i = 0; i < Math.min(3, Math.max(1, n)); i++) {
       var e = face ? UI.cardEl(face, 'small') : el('div', 'card small flyback');
       e.classList.add('flycard');
-      e.style.transform = 'translate3d(' + (a.x + i * 10) + 'px,' + (a.y - i * 6) + 'px,0) translate(-50%,-50%) scale(.8)';
-      e.style.transition = 'transform ' + ms + 'ms ease, opacity ' + ms + 'ms ease';
-      $('fx').appendChild(e); els.push(e);
+      setFlyVars(e, a.x + i * 10, a.y - i * 6, 0.8, b.x + i * 10, b.y - i * 6, 0.8);
+      e.style.animation = 'fsFly ' + ms + 'ms ease forwards';
+      frag.appendChild(e); els.push(e);
     }
-    void $('fx').offsetWidth;
-    els.forEach(function (e, i) { e.style.transform = 'translate3d(' + (b.x + i * 10) + 'px,' + (b.y - i * 6) + 'px,0) translate(-50%,-50%) scale(.8)'; });
+    $('fx').appendChild(frag);
     await sleep(ms + 30);
     els.forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
   };
@@ -198,11 +207,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
     UI._pops[key] = now;
     var c = seatCenter(seat); if (!c) return false;
     var p = el('div', 'skpop', UI.skName(sk)), ms = Math.round(1700 * UI.pace());
-    p.style.transform = 'translate3d(' + c.x + 'px,' + (c.y + 18) + 'px,0) translate(-50%,-50%)';
+    p.style.setProperty('--fx0', c.x + 'px'); p.style.setProperty('--fy0', (c.y + 18) + 'px');
+    p.style.setProperty('--fxm', c.x + 'px'); p.style.setProperty('--fym', (c.y - 12.8) + 'px');
+    p.style.setProperty('--fx1', c.x + 'px'); p.style.setProperty('--fy1', (c.y - 26) + 'px');
+    p.style.animation = 'fsSkPop ' + ms + 'ms ease-out forwards';
     $('fx').appendChild(p);
-    void p.offsetWidth;
-    p.style.transition = 'transform ' + ms + 'ms ease-out, opacity ' + Math.round(ms * 0.3) + 'ms ease ' + Math.round(ms * 0.7) + 'ms';
-    p.style.transform = 'translate3d(' + c.x + 'px,' + (c.y - 26) + 'px,0) translate(-50%,-50%)'; p.style.opacity = '0';
     setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, ms + 100);
     return true;
   };
@@ -237,8 +246,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var ms = Math.round(4800 * Math.min(1.8, Math.max(0.8, UI.speed || 1)) * Math.max(0.05, UI.fx));
     setTimeout(function () { line.classList.add('out'); setTimeout(function () { if (line.parentNode) line.parentNode.removeChild(line); }, 450); }, ms);
     if (seat != null && UI.frames[seat]) {   // 發動的人：框邊亮一下（不飄字）
-      var fr = UI.frames[seat]; fr.classList.remove('skfx'); void fr.offsetWidth; fr.classList.add('skfx');
-      setTimeout(function () { fr.classList.remove('skfx'); }, 900);
+      var fr = UI.frames[seat];
+      clearTimeout(fr._skfxT);
+      fr.classList.add('skfx');
+      fr._skfxT = setTimeout(function () { fr.classList.remove('skfx'); }, 900);
     }
   };
   // 連續的搬手牌合成一行：「你 抽走 夜鶯、灰狼 各 1 張」；自己拿到或給出的才列出是哪幾張
@@ -519,7 +530,14 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var lg = $('log'), e = el('div', 'lg ' + (d.cls || ''), esc(text));
     lg.appendChild(e);
     while (lg.children.length > 400) lg.removeChild(lg.firstChild);
-    lg.scrollTop = lg.scrollHeight;
+    var gm = $('game');
+    if (gm && gm.classList.contains('side-off')) return;
+    if (!lg._scrollT) {
+      lg._scrollT = setTimeout(function () {
+        lg._scrollT = 0;
+        lg.scrollTop = lg.scrollHeight;
+      }, 120);
+    }
   };
 
 

@@ -332,6 +332,82 @@ class BrowserUIParityTests(unittest.TestCase):
         self.assertGreater(orig_muts, 10)
         self.assertEqual(mod_muts, 0)
 
+    def test_05_hand_dom_reuse_lazy_tutorial_and_pwa(self):
+        ctx, page, errors, failed_http = self.new_tablet_page("index.html", seed=123)
+        try:
+            # 1. Tutorial bundle is lazy-loaded (not parsed eagerly on menu open)
+            lazy_before = page.evaluate("Boolean(window.FS && FS.Tut && FS.Tut._lazy)")
+            self.assertTrue(lazy_before, "Tutorial bundle should be lazy-loaded before first use")
+
+            # Clicking cardlist button lazy-loads tutorial-lessons.js + tutorial.js cleanly
+            page.locator("#btn-cards").click()
+            page.wait_for_selector("#cardlist:not(.hidden)")
+            lazy_after = page.evaluate("({ lazy: Boolean(FS.Tut._lazy), lessons: (FS.Tut.lessons || []).length })")
+            self.assertFalse(lazy_after["lazy"])
+            self.assertGreater(lazy_after["lessons"], 10)
+            page.locator("#cardlist .cl-close").click()
+
+            # 2. Hand DOM reuse + delegated click handler + dirty-checked layoutSeats + no Image retention
+            res = page.evaluate("""() => {
+              const g = new FS.Game({ players: 5, markers: true, roles: true, agents: true, humanSeat: 0, startSeat: 0 });
+              g.setup();
+              FS.Main.game = g;
+              FS.Main.show('game');
+              FS.UI.init(g, { humanSeat: 0 });
+              g.players[0].hand.push(g.deck.pop(), g.deck.pop(), g.deck.pop());
+
+              const clicked = [];
+              FS.UI.handState = { enabled: () => true, sel: [], click: c => clicked.push('s1:' + c.id) };
+              FS.UI.renderHand();
+              const firstNodes = Array.from(document.querySelectorAll('#hand .card'));
+              const firstId = g.players[0].hand[0].id;
+
+              // Update handState selection & click handler: DOM nodes must be reused (same object identity)
+              FS.UI.handState = { enabled: () => true, sel: [firstId], click: c => clicked.push('s2:' + c.id) };
+              FS.UI.renderHand();
+              const secondNodes = Array.from(document.querySelectorAll('#hand .card'));
+              const reusedAll = firstNodes.length === secondNodes.length && firstNodes.every((n, i) => n === secondNodes[i]);
+              const hasSel = secondNodes[0].classList.contains('sel');
+              secondNodes[0].click();
+
+              // layoutSeats without dirty flag must skip redundant work & not bump _layoutGen
+              const genBefore = FS.UI._layoutGen;
+              FS.UI.layoutSeats();
+              const genAfter = FS.UI._layoutGen;
+
+              return {
+                reusedAll,
+                hasSel,
+                clicked,
+                firstId,
+                layoutSkipped: genBefore === genAfter,
+                noPreloadRetention: FS.UI._preload === undefined,
+                staticRectCached: Boolean(FS.UI.frames[1]._staticRect)
+              };
+            }""")
+            self.assertTrue(res["reusedAll"], "Hand card DOM nodes must be reused across selection/state updates")
+            self.assertTrue(res["hasSel"], "Selected class must update on reused hand card")
+            self.assertEqual(res["clicked"], [f"s2:{res['firstId']}"], "Delegated click must invoke latest handState.click")
+            self.assertTrue(res["layoutSkipped"], "layoutSeats() must skip redundant work when not dirty")
+            self.assertTrue(res["noPreloadRetention"], "UI._preload strong Image array must not be retained")
+            self.assertTrue(res["staticRectCached"], "Stationary player frames must use cached static rects")
+
+            # 3. PWA manifest.json & Service Worker registration
+            pwa = page.evaluate("""async () => {
+              const mRes = await fetch('manifest.json');
+              const manifest = await mRes.json();
+              const reg = navigator.serviceWorker ? await navigator.serviceWorker.getRegistration() : null;
+              return { status: mRes.status, name: manifest.name, display: manifest.display, hasSw: Boolean(reg) };
+            }""")
+            self.assertEqual(pwa["status"], 200)
+            self.assertEqual(pwa["display"], "standalone")
+            self.assertTrue(pwa["hasSw"], "Service Worker sw.js should register on localhost")
+
+            self.assertEqual(failed_http, [], f"HTTP errors: {failed_http}")
+            self.assertEqual(errors, [], f"Console/page errors: {errors}")
+        finally:
+            ctx.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

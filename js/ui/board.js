@@ -20,9 +20,22 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function colorWord(c) { return { red: '<span class="hl-r">紅色情報</span>', blue: '<span class="hl-b">藍色情報</span>', black: '<span class="hl-k">假情報</span>', dual: '<span class="hl-g">雙色情報</span>' }[c]; }
 
   // ---------- 座標 ----------
+  UI._rectGen = 0;
+  UI._layoutDirty = true;
+  UI._lastLayoutKey = '';
+  UI._framesGen = 0;
+  UI._pbH = null;
+  UI._invRects = function () { UI._rectGen = (UI._rectGen || 0) + 1; UI._pbH = null; };
+  function phaseH() {
+    if (UI._pbH == null) { var pb = $('phasebar'); UI._pbH = pb ? pb.offsetHeight : 0; }
+    return UI._pbH;
+  }
   UI.sRect = function (e) {
+    if (e && e._staticRect && e._rcGen === UI._rectGen && e._rcVal) return e._rcVal;
     var r = e.getBoundingClientRect(), a = V.toStage(r.left, r.top), b = V.toStage(r.right, r.bottom);
-    return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+    var out = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+    if (e && e._staticRect && (r.width > 0 || r.height > 0)) { e._rcGen = UI._rectGen; e._rcVal = out; }
+    return out;
   };
   function center(e) { var r = UI.sRect(e); return { x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h }; }
 
@@ -57,6 +70,23 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (!secret) h += '<div class="th">當情報：' + ({ mi: '密電＝面朝下，交給' + (c.turn ? '左手邊或右手邊' : '右手邊') + '的人，拒收就往下傳', wen: '文本＝面朝上，交給' + (c.turn ? '左手邊或右手邊' : '右手邊') + '的人，拒收就往下傳', zhi: '直達＝面朝下，直接交給指定的人，拒收就回到你手上', any: '密電、文本、直達任選' })[c.send] + '</div>';
     return h + '</div>';
   };
+  function findGameCard(g, id) {
+    if (UI._cardMap && UI._cardMap[id]) return UI._cardMap[id];
+    var i, j, arr, p;
+    if (g.transit && g.transit.card && g.transit.card.id === id) return g.transit.card;
+    for (i = 0; i < g.players.length; i++) {
+      p = g.players[i];
+      for (j = 0; j < p.hand.length; j++) if (p.hand[j].id === id) return p.hand[j];
+      for (j = 0; j < p.intel.length; j++) if (p.intel[j].id === id) return p.intel[j];
+    }
+    var pools = [g.deck, g.discard, g.removed];
+    for (i = 0; i < pools.length; i++) {
+      arr = pools[i];
+      if (!arr) continue;
+      for (j = 0; j < arr.length; j++) if (arr[j].id === id) return arr[j];
+    }
+    return null;
+  }
   UI.showTip = function (target) {
     var key = target.dataset.tip, g = UI.game;
     if (!key) return;
@@ -65,11 +95,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (k0 === 'M') { var mh = g ? UI.missionTipHTML(g.players[+key.slice(1)]) : ''; if (!mh) return; tip.innerHTML = mh; }
     else if (k0 === 'r' || k0 === 'R') { var rh = UI.roleTipHTML(key); if (!rh) return; tip.innerHTML = rh; }
     else {
-      var c = S.cardById(+key.slice(1));
-      if (g) {   // 用這一局的牌（標記可能被關閉）
-        var all = g.deck.concat(g.discard, g.removed); g.players.forEach(function (p) { all = all.concat(p.hand, p.intel); }); if (g.transit && g.transit.card) all.push(g.transit.card);
-        for (var i = 0; i < all.length; i++) if (all[i].id === c.id) { c = all[i]; break; }
-      }
+      var cid = +key.slice(1);
+      var c = (g && findGameCard(g, cid)) || S.cardById(cid);
       tip.innerHTML = UI.tipHTML(c, k0 === 's');
     }
     tip.classList.remove('hidden');
@@ -113,18 +140,27 @@ var FS = globalThis.FS || (globalThis.FS = {});
     return { known: known, id: known ? p.role : null, hidden: p.hidden };
   };
   UI.renderRole = function (f, p) {
-    var rv = UI.roleView(p), av = f.querySelector('.av'), rb = av.querySelector('.rbox');
+    var rv = UI.roleView(p), fe = f._e, av = fe ? fe.av : f.querySelector('.av');
+    var rb = fe ? fe.rb : av.querySelector('.rbox');
     f.classList.toggle('has-role', !!rv);
     if (!rv) {
-      if (rb) rb.parentNode.removeChild(rb);
-      var gb0 = av.querySelector('.gbtn'); if (gb0) gb0.parentNode.removeChild(gb0);
-      if (f.dataset.opPhoto) { f.style.removeProperty('--operative-photo'); delete f.dataset.opPhoto; }
-      delete av.dataset.tip; f.classList.remove('role-unknown', 'role-hidden', 'role-dim'); return;
+      if (rb) { rb.parentNode.removeChild(rb); if (fe) fe.rb = null; }
+      var gb0 = fe ? fe.gb : av.querySelector('.gbtn');
+      if (gb0) { gb0.parentNode.removeChild(gb0); if (fe) fe.gb = null; }
+      if (f.dataset.opImg) { f.style.removeProperty('--operative-photo'); delete f.dataset.opImg; delete f.dataset.opPhoto; }
+      if (av.dataset.tip) delete av.dataset.tip;
+      f.classList.remove('role-unknown', 'role-hidden', 'role-dim');
+      return;
     }
-    if (!rb) { rb = el('div', 'rbox'); av.appendChild(rb); }
+    if (!rb) { rb = el('div', 'rbox'); av.appendChild(rb); if (fe) fe.rb = rb; }
     var r = rv.known ? S.RoleById[rv.id] : null, img = r ? S.R.img(r.id) : (rv.known ? null : S.asset('assets/roles/back.webp'));
-    var photo = img ? 'url("' + new URL(img, location.href).href + '")' : 'none';
-    if (f.dataset.opPhoto !== photo) { f.dataset.opPhoto = photo; f.style.setProperty('--operative-photo', photo); }
+    var imgKey = img || 'none';
+    if (f.dataset.opImg !== imgKey) {
+      f.dataset.opImg = imgKey;
+      var photo = img ? 'url("' + new URL(img, location.href).href + '")' : 'none';
+      f.dataset.opPhoto = photo;
+      f.style.setProperty('--operative-photo', photo);
+    }
     f.classList.toggle('role-unknown', !rv.known);
     f.classList.toggle('role-hidden', !!rv.hidden);
     f.classList.toggle('role-dim', !!rv.hidden && rv.known);
@@ -136,10 +172,14 @@ var FS = globalThis.FS || (globalThis.FS = {});
     }
     var tip = 'r' + p.seat;
     if (av.dataset.tip !== tip) av.dataset.tip = tip;
-    var gb = av.querySelector('.gbtn');   // 看得到是哪位角色才有「！」攻略鈕
+    var gb = fe ? fe.gb : av.querySelector('.gbtn');   // 看得到是哪位角色才有「！」攻略鈕
     if (r && S.Guide && S.Guide[r.id]) {
-      if (!gb || gb.dataset.guide !== r.id) { if (gb) gb.parentNode.removeChild(gb); av.insertAdjacentHTML('beforeend', UI.guideBtn(r.id, 'gb-frame')); }
-    } else if (gb) gb.parentNode.removeChild(gb);
+      if (!gb || gb.dataset.guide !== r.id) {
+        if (gb) gb.parentNode.removeChild(gb);
+        av.insertAdjacentHTML('beforeend', UI.guideBtn(r.id, 'gb-frame'));
+        if (fe) fe.gb = av.lastElementChild;
+      }
+    } else if (gb) { gb.parentNode.removeChild(gb); if (fe) fe.gb = null; }
   };
 
   // ---------- 玩家框 ----------
@@ -161,21 +201,35 @@ var FS = globalThis.FS || (globalThis.FS = {});
     });
   };
   var BAN = UI.banners = { jun: false, qian: false, te: false };
-  // 卡面、角色圖預先載入（使用者 2026-11-24：卡面圖有時候載入太慢——以前是每張牌第一次出現才去讀圖）。
-  // 87 張卡面約 1.1 MB、角色頭貼與插圖約 1.8 MB；先讀卡面（最常用），留著參考免得被回收
+  // 素材預先載入：僅保留已暖機 URL 字串（不強留 Image 物件以利平板釋放離屏貼圖記憶體）；
+  // 主選單只預載介面必用圖，進入對局後再依本局出場角色與閒置切片溫和載入卡面。
+  var WARMED = UI._warmed = {};
+  function warmImg(u) {
+    if (!u || WARMED[u] || S.SINGLE) return;
+    WARMED[u] = 1;
+    var im = new Image();
+    im.decoding = 'async';
+    im.src = u;
+  }
   UI.preloadArt = function () {
-    if (UI._preload || S.SINGLE) return;   // 離線單檔版：素材都已經在檔案裡，不用預先讀
-    // 介面圖先讀（按鈕、標記、旗子、玩家欄；第一次出現時才讀會看到空白按鈕），再讀卡面與角色圖
+    if (UI._preloaded || S.SINGLE) return;   // 離線單檔版：素材都已經在檔案裡，不用預先讀
+    UI._preloaded = true;
     var uiUrls = ['btn_gold', 'btn_red', 'btn_blue', 'btn_green', 'btn_purple', 'btn_brown', 'mark_lock', 'mark_see', 'mark_tiger', 'flag_jun', 'flag_qian', 'flag_te', 'panel_me',
       'emblem_jun', 'emblem_qian', 'emblem_te', 'divider_wave', 'agent-01', 'agent-02', 'agent-03', 'agent-04', 'agent-05', 'agent-06']
-      .map(function (n) { return 'assets/ui/' + n + '.webp'; }).concat(['assets/cards/back.webp', 'assets/roles/back.webp']), keep = UI._preload = [];
-    var loadImg = function (u) { var im = new Image(); im.decoding = 'async'; im.src = u; keep.push(im); };
-    uiUrls.forEach(loadImg);
-    var defer = window.requestIdleCallback || function (fn) { return setTimeout(fn, 600); };
-    defer(function () {
-      S.Cards.forEach(function (c) { loadImg('assets/cards/full/' + pad(c.id) + '.webp'); });
-      (S.Roles || []).forEach(function (r) { if (S.R && S.R.img(r.id)) { loadImg(S.R.img(r.id)); loadImg(S.R.fullImg(r.id)); } });
+      .map(function (n) { return 'assets/ui/' + n + '.webp'; }).concat(['assets/cards/back.webp', 'assets/roles/back.webp']);
+    uiUrls.forEach(warmImg);
+  };
+  UI.preloadMatchArt = function (g) {
+    if (S.SINGLE || !g) return;
+    var seenRoles = {};
+    g.players.forEach(function (p) {
+      if (p.role && !seenRoles[p.role] && S.R && S.R.img(p.role)) {
+        seenRoles[p.role] = 1;
+        warmImg(S.R.img(p.role));
+      }
     });
+    var me = g.players[UI.me];
+    if (me && me.hand) me.hand.forEach(function (c) { warmImg('assets/cards/full/' + pad(c.id) + '.webp'); });
   };
   // 開場的身分橫幅動畫（只給玩家自己看；電腦本來就只知道自己的身分，這只是畫面）。
   // auto＝6.5 秒後自動關閉；點一下也可以提早關。點自己玩家欄的徽章可以再看一次（不自動關）。
@@ -212,6 +266,13 @@ var FS = globalThis.FS || (globalThis.FS = {});
   UI.buildFrames = function () {
     var g = UI.game;
     $('seats').innerHTML = ''; $('me').innerHTML = ''; UI.frames = {};
+    UI._framesGen = (UI._framesGen || 0) + 1;
+    UI._layoutDirty = true;
+    UI._lastLayoutKey = '';
+    UI._invRects();
+    var tbEl = $('table'), hEl = $('hand');
+    if (tbEl) tbEl._staticRect = true;
+    if (hEl) hEl._staticRect = true;
     g.players.forEach(function (p) {
       var f = el('div', 'pf' + (p.seat === UI.me ? ' mine' : '')), mine = p.seat === UI.me;
       var over = '<div class="pclues"></div><div class="ptags"></div><div class="pmarks"></div><div class="psay"></div>';
@@ -226,27 +287,65 @@ var FS = globalThis.FS || (globalThis.FS = {});
           '<div class="me-status"><i></i><span></span></div><div class="stats">' + myTile('hand', '手牌數') + myTile('r', '紅色（潛伏）情報，雙色也算') + myTile('b', '藍色（軍情）情報，雙色也算') +
           myTile('k', '假情報：三張就死亡') + '<div class="st mynote-tile" title="你的陣營"></div></div><div class="me-note"></div><div class="slots me-slots"></div>' + SENDMARK + '<div class="pcu"></div>';
       } else f.innerHTML = '<div class="turnring"></div>' + av + stats + '<div class="slots"></div>' + SENDMARK;
-      f.querySelector('.sil').style.filter = 'hue-rotate(' + (p.seat * 47) + 'deg)';
+      var sil = f.querySelector('.sil');
+      if (sil) sil.style.filter = 'hue-rotate(' + (p.seat * 47) + 'deg)';
+      var stHand = f.querySelector('.st.hand'), stR = f.querySelector('.st.r'), stB = f.querySelector('.st.b'), stK = f.querySelector('.st.k');
+      var avEl = f.querySelector('.av'), statsEl = f.querySelector('.stats'), msEl = mine ? f.querySelector('.me-status') : null;
+      f._e = {
+        nm: f.querySelector('.nm'),
+        sn: f.querySelector('.seatno'),
+        idb: f.querySelector('.idb'),
+        av: avEl,
+        stats: statsEl,
+        mt: f.querySelector('.metitle'),
+        stHand: stHand, stHandB: stHand && (stHand.querySelector('b') || stHand),
+        stR: stR, stRB: stR && (stR.querySelector('b') || stR),
+        stB: stB, stBB: stB && (stB.querySelector('b') || stB),
+        stK: stK, stKB: stK && (stK.querySelector('b') || stK),
+        stGuess: mine ? null : f.querySelector('.st.guess'),
+        slots: mine ? null : f.querySelector('.slots'),
+        meStatus: msEl,
+        meStatusSp: msEl ? msEl.querySelector('span') : null,
+        mynoteTile: mine ? f.querySelector('.mynote-tile') : null,
+        meNote: mine ? f.querySelector('.me-note') : null,
+        meSlots: mine ? f.querySelector('.me-slots') : null,
+        pclues: f.querySelector('.pclues'),
+        ptags: f.querySelector('.ptags'),
+        psay: f.querySelector('.psay'),
+        pcu: f.querySelector('.pcu'),
+        pmarks: f.querySelector('.pmarks'),
+        rb: null, gb: null, pwhy: null, prels: null, lockMark: null
+      };
+      f._staticRect = true;
+      if (avEl) avEl._staticRect = true;
+      if (statsEl) statsEl._staticRect = true;
       f.addEventListener('click', function (ev) { UI.onFrameClick(p.seat, ev); });
       UI.frames[p.seat] = f;
       (mine ? $('me') : $('seats')).appendChild(f);
     });
-    UI.layoutSeats();
   };
   // 座位排法（逆時針行動）：下家（右手邊）在右側最下面，往上、再沿上排由右往左、最後左側由上往下（上家在左下）。
   // 每邊放幾個：[右側, 上排, 左側]。最多 8 人局＝7 個對手。對手 5 個以內用大一號的玩家框（.roomy）。
   var SIDES = { 1: [0, 1, 0], 2: [0, 2, 0], 3: [1, 1, 1], 4: [1, 2, 1], 5: [1, 3, 1], 6: [2, 2, 2], 7: [2, 3, 2] };
   UI.center = null;
-  UI.layoutSeats = function () {
-    UI._layoutGen = (UI._layoutGen || 0) + 1;
+  UI.layoutSeats = function (force) {
     var g = UI.game; if (!g) return;
+    if (!force && !UI._layoutDirty && UI._lastLayoutKey) return;
     var n = g.players.length, others = [], i;
     for (i = 1; i < n; i++) others.push((UI.me + i) % n);
     var k = others.length, seats = $('seats');
-    seats.className = 'k' + k + (k <= 5 ? ' roomy' : '');
-    if (!k) return;
-    var tb = $('table'), W = tb.clientWidth, H = tb.clientHeight - $('phasebar').offsetHeight;
+    var sCls = 'k' + k + (k <= 5 ? ' roomy' : '');
+    if (seats.className !== sCls) seats.className = sCls;
+    if (!k) { UI._layoutDirty = false; return; }
+    if (force) UI._invRects();
+    var tb = $('table'), W = tb.clientWidth, H = tb.clientHeight - phaseH();
     var f0 = UI.frames[others[0]], fw = f0.offsetWidth, fh = f0.offsetHeight;
+    var key = (UI._framesGen || 0) + '|' + k + '|' + UI.me + '|' + (V.mob ? 1 : 0) + '|' + W + '|' + H + '|' + fw + '|' + fh;
+    UI._layoutDirty = false;
+    if (key === UI._lastLayoutKey) return;
+    UI._lastLayoutKey = key;
+    UI._layoutGen = (UI._layoutGen || 0) + 1;
+    UI._invRects();
     var m = V.mob ? 10 : 12, gap = V.mob ? 10 : 14, aisle = V.mob ? 16 : 22;
     var c = SIDES[k] || SIDES[7], R = c[0], T = c[1], L = c[2], pos = [];
     function col(cnt, x) {   // 由下往上
@@ -273,34 +372,37 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var sf = UI.feedEl(); sf.style.left = mid + 'px'; sf.style.top = (cy0 + 8) + 'px'; sf.style.maxWidth = Math.max(420, cx1 - cx0 - 40) + 'px';
   };
   UI.updateFrame = function (p) {
-    var g = UI.game, f = UI.frames[p.seat], c = g.counts(p), mine = p.seat === UI.me, over = !!g.result;
+    var g = UI.game, f = UI.frames[p.seat], fe = f._e, c = g.counts(p), mine = p.seat === UI.me, over = !!g.result;
     f.classList.toggle('turn', !!g.turn && g.turn.seat === p.seat && !over);
     f.classList.toggle('dead', !p.alive);
     f.classList.toggle('holder', !!(g.transit && g.transit.card && g.transit.holder === p.seat) && !over);
     f.classList.toggle('sender', !!g.transit && g.transit.sender === p.seat && !over);
     f.classList.toggle('pickable', !!UI.tgt && UI.tgt.seats.indexOf(p.seat) >= 0);
     f.classList.toggle('winner', over && g.result.winners.indexOf(p.seat) >= 0);
-    var nmEl = f.querySelector('.nm');
+    var nmEl = fe.nm;
     if (nmEl.textContent !== p.name) nmEl.textContent = p.name;
-    var snEl = f.querySelector('.seatno'), snTxt = (p.seat + 1) + ' 號';
+    var snEl = fe.sn, snTxt = (p.seat + 1) + ' 號';
     if (snEl.textContent !== snTxt) snEl.textContent = snTxt;
     var show = mine || p.revealed || over;
-    var idb = f.querySelector('.idb'), idK = mine ? 'M:' + p.identity : (show ? 'S:' + p.identity + ':' + (EMB[p.identity] ? 1 : 0) : '');
+    var idb = fe.idb, idK = mine ? 'M:' + p.identity : (show ? 'S:' + p.identity + ':' + (EMB[p.identity] ? 1 : 0) : '');
     if (idb.dataset.k !== idK) {
       idb.dataset.k = idK;
       idb.innerHTML = mine ? '<img src="' + S.asset('assets/ui/flag_' + p.identity + '.webp') + '" alt="' + S.CAMP[p.identity] + '">' : (show ? UI.badge(p.identity) : '');
     }
     UI.renderRole(f, p);
     if (mine) UI.renderMine(f, p, c);
-    var mt = f.querySelector('.metitle');
+    var mt = fe.mt;
     if (mt && mt.dataset.k !== p.identity) {
       mt.dataset.k = p.identity;
       mt.innerHTML = '<b class="camp-' + p.identity + '">' + S.CAMP[p.identity] + '</b><small class="camp-' + p.identity + '">' + WIN_SHORT[p.identity] + '</small>';
     }
-    function setNum(sel, val) { var x = f.querySelector(sel), t = x.querySelector('b') || x, s = String(val); if (t.textContent !== s) t.textContent = s; return x; }
-    setNum('.st.hand', p.hand.length); setNum('.st.r', c.red + c.dual); setNum('.st.b', c.blue + c.dual);   // 雙色可以當紅也可以當藍，兩邊都算
-    setNum('.st.k', c.black).classList.toggle('warn', c.black >= 2 && p.alive);
-    var gs = f.querySelector('.st.guess'), known = g.know[UI.me] && g.know[UI.me].ident[p.seat];
+    var sH = String(p.hand.length), sR = String(c.red + c.dual), sB = String(c.blue + c.dual), sK = String(c.black);
+    if (fe.stHandB.textContent !== sH) fe.stHandB.textContent = sH;
+    if (fe.stRB.textContent !== sR) fe.stRB.textContent = sR;
+    if (fe.stBB.textContent !== sB) fe.stBB.textContent = sB;
+    if (fe.stKB.textContent !== sK) fe.stKB.textContent = sK;
+    fe.stK.classList.toggle('warn', c.black >= 2 && p.alive);
+    var gs = fe.stGuess, known = g.know[UI.me] && g.know[UI.me].ident[p.seat];
     if (gs) {   // 陣營筆記：有軍徽圖就顯示軍徽
       var gv = show ? p.identity : (known || UI.guess[p.seat] || '');
       var gK = gv + '|' + (gv && EMB[gv] && !V.mob ? 1 : 0);
@@ -313,12 +415,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
     }
     // 情報格：紅三格、藍三格、黑三格（雙色有才顯示）；紅、藍、雙色超過三張時顯示成「口×張數」
     if (mine) { UI.renderMySlots(f, p); return UI.finishFrame(f, p, over); }
-    var sl = f.querySelector('.slots'), slK = p.intel.map(function (x) { return x.id + (x.lock ? 'L' : ''); }).join(',');
+    var sl = fe.slots, slK = p.intel.map(function (x) { return x.id + (x.lock ? 'L' : ''); }).join(',');
     if (sl.dataset.k !== slK) {
       sl.dataset.k = slK;
       var by = { red: [], blue: [], dual: [], black: [] };
       sl.innerHTML = '';
       p.intel.forEach(function (x) { by[x.color].push(x); });
+      var hasDual = by.dual.length > 0;
+      if (sl._hasDual !== undefined && sl._hasDual !== hasDual) UI._layoutDirty = true;
+      sl._hasDual = hasDual;
       function chipOf(x, color) {
         var ch = el('div', 'chip ' + (x ? x.color + (x.lock ? ' lock' : '') : 'empty ' + color));
         if (x) { ch.dataset.tip = 'c' + x.id; ch.dataset.cid = x.id; }
@@ -334,13 +439,13 @@ var FS = globalThis.FS || (globalThis.FS = {});
         } else for (i = 0; i < Math.max(min, cards.length); i++) gEl.appendChild(chipOf(cards[i], color));
         sl.appendChild(gEl);
       }
-      group('red', 3); if (by.dual.length) group('dual', 0); group('blue', 3); group('black', 3);
+      group('red', 3); if (hasDual) group('dual', 0); group('blue', 3); group('black', 3);
     }
     UI.finishFrame(f, p, over);
   };
   UI.finishFrame = function (f, p, over) {
-    var g = UI.game;
-    var cl = UI.clues[p.seat] || [], pc = f.querySelector('.pclues');
+    var g = UI.game, fe = f._e;
+    var cl = UI.clues[p.seat] || [], pc = fe.pclues;
     var clTail = cl.slice(-3);
     var clK = cl.length + '|' + clTail.map(function (c) { return c.key + ':' + (c.cls || '') + ':' + (c.ems ? c.ems.map(function (k) { return EMB[k] ? 1 : 0; }).join('') : ''); }).join(';');
     if (pc.dataset.k !== clK) {
@@ -351,13 +456,13 @@ var FS = globalThis.FS || (globalThis.FS = {});
       pc.title = cl.map(function (c) { return c.text; }).join('\n');
     }
     var tg = UI.tags[p.seat], sy = UI.says[p.seat];
-    var tgH = tg && !over ? '<span class="ptag ' + tg.cls + '">' + esc(tg.text) + '</span>' : '', tgE = f.querySelector('.ptags');
+    var tgH = tg && !over ? '<span class="ptag ' + tg.cls + '">' + esc(tg.text) + '</span>' : '', tgE = fe.ptags;
     if (tgE.dataset.k !== tgH) { tgE.dataset.k = tgH; tgE.innerHTML = tgH; }
     // 喊話框：同一句話只跳出一次、停 5 秒（使用者 2026-11-26：對話框不要跳幾次）
-    var syH = sy && !over ? '<div class="saybox">' + esc(sy) + '</div>' : '', syE = f.querySelector('.psay');
+    var syH = sy && !over ? '<div class="saybox">' + esc(sy) + '</div>' : '', syE = fe.psay;
     if (syE.dataset.k !== syH) { syE.dataset.k = syH; syE.innerHTML = syH; }
     // 正在使用的牌：出牌者標「出牌」、對象標「目標」，框也用那張牌的指示線顏色描邊（牌結算完就收掉）
-    var cu = f.querySelector('.pcu'), cub = [], isFrom = false, isTo = false, cuCol = null, mine = p.seat === UI.me;
+    var cu = fe.pcu, cub = [], isFrom = false, isTo = false, cuCol = null, mine = p.seat === UI.me;
     if (!over) Object.keys(UI.cu).forEach(function (id) {
       var x = UI.cu[id];
       if (x.from === p.seat) { isFrom = true; cuCol = cuCol || x.col; cub.push('<span class="cub from" style="--cu:' + x.col + '">' + (mine ? '你出牌【' + x.name + '】' : '出牌') + '</span>'); }
@@ -368,21 +473,21 @@ var FS = globalThis.FS || (globalThis.FS = {});
     f.classList.toggle('cu-from', isFrom); f.classList.toggle('cu-to', isTo);
     if (cuCol && f.dataset.cuCol !== cuCol) { f.dataset.cuCol = cuCol; f.style.setProperty('--cu', cuCol); }
     renderLinks(f, p);
-    var wy = UI.tgt && UI.tgtWhy ? UI.tgtWhy[p.seat] || '' : '', pw = f.querySelector('.pwhy');
-    if (wy && !pw) { pw = el('div', 'pwhy'); (f.querySelector('.av') || f).appendChild(pw); }
+    var wy = UI.tgt && UI.tgtWhy ? UI.tgtWhy[p.seat] || '' : '', pw = fe.pwhy;
+    if (wy && !pw) { pw = el('div', 'pwhy'); (fe.av || f).appendChild(pw); fe.pwhy = pw; }
     if (pw) { if (pw.textContent !== wy) pw.textContent = wy; pw.classList.toggle('hidden', !wy); }
     f.classList.toggle('nopick', !!wy);
-    var pm = f.querySelector('.pmarks'), lk = pm.querySelector('.mark.lock'), locked = !!g.turn && g.turn.locked.has(p.seat) && p.alive && !over;
-    if (locked && !lk) pm.insertBefore(el('div', 'mark lock', '鎖'), pm.firstChild);
-    else if (!locked && lk) pm.removeChild(lk);
+    var pm = fe.pmarks, lk = fe.lockMark, locked = !!g.turn && g.turn.locked.has(p.seat) && p.alive && !over;
+    if (locked && !lk) { lk = el('div', 'mark lock', '鎖'); pm.insertBefore(lk, pm.firstChild); fe.lockMark = lk; }
+    else if (!locked && lk) { pm.removeChild(lk); fe.lockMark = null; }
   };
   // 僱傭關係（公開資訊）：雇主與職業殺手的頭像都橫過一條鎖鏈，左邊掛印記「主」／「僱」
   function renderLinks(f, p) {
-    var av = f.querySelector('.av'); if (!av) return;
+    var fe = f._e, av = fe ? fe.av : f.querySelector('.av'); if (!av) return;
     var rl = (UI.links || []).filter(function (l) { return l.a === p.seat || l.b === p.seat; });
-    var key = rl.map(function (l) { return l.kind + l.a + '-' + l.b; }).join('|'), box = av.querySelector('.prels');
+    var key = rl.map(function (l) { return l.kind + l.a + '-' + l.b; }).join('|'), box = fe ? fe.prels : av.querySelector('.prels');
     if ((box ? box.dataset.k : '') === key) return;
-    if (box) box.parentNode.removeChild(box);
+    if (box) { box.parentNode.removeChild(box); if (fe) fe.prels = null; }
     if (!key) return;
     var who = function (s) { return s === UI.me ? '你' : N(s); }, h = '';
     rl.forEach(function (l) {
@@ -394,6 +499,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
       else h += '<div class="prel boss" title="雇主：被 ' + esc(who(l.a)) + ' 指定（僱傭關係）">主</div>';
     });
     box = el('div', 'prels', h); box.dataset.k = key; av.appendChild(box);
+    if (fe) fe.prels = box;
   }
   // 自己玩家欄的文字：名字、狀態、陣營目標與進度、雙色數
   var GOAL = { jun: '湊滿三張藍情報', qian: '湊滿三張紅情報', te: '完成機密任務' };
@@ -406,13 +512,13 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function coverOk(p) { return !!p.flags.covered && (p.seat !== UI.me || !!UI.coverSeen); }
   UI.coverOk = coverOk;
   UI.renderMine = function (f, p, c) {
-    var ms = f.querySelector('.me-status'), msCls = 'me-status' + (p.alive ? '' : ' dead'), msTxt = '狀態：' + (p.alive ? '正常' : '陣亡');
+    var fe = f._e, ms = fe.meStatus, msCls = 'me-status' + (p.alive ? '' : ' dead'), msTxt = '狀態：' + (p.alive ? '正常' : '陣亡');
     if (ms.className !== msCls) ms.className = msCls;
-    var msSp = ms.querySelector('span');
+    var msSp = fe.meStatusSp;
     if (msSp.textContent !== msTxt) msSp.textContent = msTxt;
-    var mtTile = f.querySelector('.mynote-tile'), mtK = p.identity + ':' + (EMB[p.identity] ? 1 : 0);
+    var mtTile = fe.mynoteTile, mtK = p.identity + ':' + (EMB[p.identity] ? 1 : 0);
     if (mtTile.dataset.k !== mtK) { mtTile.dataset.k = mtK; mtTile.innerHTML = UI.badge(p.identity, 'tile'); }
-    var g0 = UI.game, nt = f.querySelector('.me-note');
+    var g0 = UI.game, nt = fe.meNote;
     var warn = c.black >= 2 && p.alive ? '<div><span class="warnline">⚠ 再一張假情報就死亡</span></div>' : '';
     // 隱藏任務欄（使用者 2026-11-29）：「隱藏任務至少要能看完整一點，6 張真情報不一定要寫上去，教學有就可以了」「當我移到隱藏任務時就會顯示」
     // 「軍情與潛伏就自動暗掉，只有特工顯示」「致命香水如是軍情或潛伏，只顯示絕密任務的內容，不須寫軍情的勝法」「顯示一個框來展示隱藏任務的所有內容，太小字會讓眼力不好的看不到」
@@ -471,7 +577,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   };
   // 自己的「已獲情報數」：紅 3 格、雙色 2 格、藍 3 格、黑 2 格；超過格數時最後一格寫 ×張數
   UI.renderMySlots = function (f, p) {
-    var sl = f.querySelector('.me-slots'), slK = p.intel.map(function (x) { return x.id + (x.lock ? 'L' : ''); }).join(',');
+    var sl = (f._e && f._e.meSlots) || f.querySelector('.me-slots'), slK = p.intel.map(function (x) { return x.id + (x.lock ? 'L' : ''); }).join(',');
     if (sl.dataset.k === slK) return;
     sl.dataset.k = slK;
     var by = { red: [], blue: [], dual: [], black: [] };
@@ -505,40 +611,78 @@ var FS = globalThis.FS || (globalThis.FS = {});
   // ---------- 手牌、按鈕、提示 ----------
   UI.renderHand = function (newIds) {
     var g = UI.game, p = g.players[UI.me], h = $('hand'), st = UI.handState;
+    if (!h._delegated) {
+      h._delegated = true;
+      h.addEventListener('click', function (ev) {
+        if (UI.suppressClick) return;
+        var ce = ev.target.closest ? ev.target.closest('.card') : null;
+        if (!ce || !h.contains(ce)) return;
+        var curSt = UI.handState;
+        if (ce._on && curSt && ce._st === curSt && curSt.click && ce._card) curSt.click(ce._card);
+      });
+    }
     if (!p.alive) {
       if (h._handKey !== 'DEAD') {
-        h._handKey = 'DEAD'; h._handSt = null;
+        h._handKey = 'DEAD'; h._handSt = null; h._nodes = null; h._idSig = ''; h._gapGen = -1; h._gapN = 0;
         h.innerHTML = '<div style="margin:auto;color:#93a3ad;font-size:1.3em">你已經死亡，觀戰中</div>';
         if (UI._tipT && !UI._tipT.isConnected) UI.hideTip();
       }
       return;
     }
+    if (h._handKey === 'DEAD') { h.innerHTML = ''; h._nodes = {}; h._idSig = ''; h._gapGen = -1; h._gapN = 0; }
     var extra = st && g.useRoles && S.R.can(g, p, 'jiuji') ? p.intel.filter(function (c) { return c.color !== 'black' && !c.lock && st.enabled(c); }) : [];
-    var cards = p.hand.concat(extra), parts = [];
+    var cards = p.hand.concat(extra), parts = [], idList = [];
     for (var j = 0; j < cards.length; j++) {
       var cc = cards[j];
+      idList.push(cc.id);
       parts.push(cc.id + (j >= p.hand.length ? 'I' : '') + (st ? (st.enabled(cc) ? '1' : '0') : '-') + (st && st.sel && st.sel.indexOf(cc.id) >= 0 ? 'S' : ''));
     }
-    var key = (UI._layoutGen || 0) + '|' + parts.join(',');
+    var lGen = UI._layoutGen || 0;
+    var key = lGen + '|' + parts.join(',');
     if ((!newIds || !newIds.length) && h._handKey === key && h._handSt === st) return;
     h._handKey = key; h._handSt = st;
-    h.innerHTML = '';
-    cards.forEach(function (c, idx) {
-      var e = UI.cardEl(c), on = !!(st && st.enabled(c));
-      e.dataset.cid = c.id;   // 教學的聚光燈用
-      if (idx >= p.hand.length) { e.classList.add('fromintel'); e.appendChild(el('div', 'fi-tag', '情報')); }
-      if (st) e.classList.add(on ? 'on' : 'off');
-      if (st && st.sel && st.sel.indexOf(c.id) >= 0) e.classList.add('sel');
-      if (newIds && newIds.indexOf(c.id) >= 0) e.classList.add('new');
-      e.addEventListener('click', function () { if (UI.suppressClick) return; if (on && UI.handState === st && st.click) st.click(c); });
-      h.appendChild(e);
-    });
-    if (UI._tipT && !UI._tipT.isConnected) UI.hideTip();   // 說明的那張牌被重畫掉了
+    var prevNodes = h._nodes || {}, nextNodes = {};
+    for (var idx = 0; idx < cards.length; idx++) {
+      var c = cards[idx], e = prevNodes[c.id];
+      if (!e) { e = UI.cardEl(c); e.dataset.cid = c.id; }
+      nextNodes[c.id] = e;
+      var on = !!(st && st.enabled(c)), fromIntel = idx >= p.hand.length;
+      e._card = c; e._on = on; e._st = st;
+      if (e.style.visibility) e.style.visibility = '';
+      if (fromIntel && !e._fiTag) { e.classList.add('fromintel'); e._fiTag = el('div', 'fi-tag', '情報'); e.appendChild(e._fiTag); }
+      else if (!fromIntel && e._fiTag) { e.classList.remove('fromintel'); if (e._fiTag.parentNode) e._fiTag.parentNode.removeChild(e._fiTag); e._fiTag = null; }
+      e.classList.toggle('on', !!st && on);
+      e.classList.toggle('off', !!st && !on);
+      e.classList.toggle('sel', !!(st && st.sel && st.sel.indexOf(c.id) >= 0));
+      e.classList.toggle('new', !!(newIds && newIds.indexOf(c.id) >= 0));
+    }
+    var idSig = idList.join(','), orderChanged = idSig !== h._idSig;
+    if (orderChanged) {
+      for (var oldId in prevNodes) {
+        if (!nextNodes[oldId] && prevNodes[oldId].parentNode === h) h.removeChild(prevNodes[oldId]);
+      }
+      for (var k = 0; k < cards.length; k++) {
+        var node = nextNodes[cards[k].id], curAt = h.children[k];
+        if (curAt !== node) h.insertBefore(node, curAt || null);
+      }
+    }
+    h._nodes = nextNodes; h._idSig = idSig;
+    if (UI._tipT && !UI._tipT.isConnected) UI.hideTip();   // 說明的那張牌被移除
     var n = h.children.length;
-    if (n > 1) {
-      var avail = $('handwrap').clientWidth, cw = h.firstChild.offsetWidth, gap = 10;
-      if (n * cw + (n - 1) * gap > avail) gap = (avail - n * cw) / (n - 1);
-      for (var i = 1; i < n; i++) h.children[i].style.marginLeft = gap + 'px';
+    if (orderChanged || h._gapGen !== lGen || h._gapN !== n) {
+      h._gapGen = lGen; h._gapN = n;
+      if (n >= 1 && h.children[0].style.marginLeft) h.children[0].style.marginLeft = '';
+      if (n > 1) {
+        if (h._dimGen !== lGen || !h._availW || !h._cardW) {
+          h._dimGen = lGen;
+          h._availW = $('handwrap').clientWidth;
+          h._cardW = h.firstChild.offsetWidth;
+        }
+        var avail = h._availW, cw = h._cardW, gap = 10;
+        if (n * cw + (n - 1) * gap > avail) gap = (avail - n * cw) / (n - 1);
+        var gapPx = gap + 'px';
+        for (var i = 1; i < n; i++) if (h.children[i].style.marginLeft !== gapPx) h.children[i].style.marginLeft = gapPx;
+      }
     }
   };
   // 按鈕圖示（照使用者的按鈕參考圖）：進入情報傳遞 »、結束回合 ⇄、當情報傳出 ((•))、接收 ✓、響應 ⚡、使用 ⚙、拒收／不響應 ✕、強制接收 »、取消 ↶
@@ -623,9 +767,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function seatPt(seat) {
     if (seat === UI.me) {
       var tb = UI.sRect($('table')), me = UI.sRect(UI.frames[UI.me]);
-      return { x: me.x + me.w * 0.55, y: tb.y + tb.h - $('phasebar').offsetHeight - 6, edge: true };
+      return { x: me.x + me.w * 0.55, y: tb.y + tb.h - phaseH() - 6, edge: true };
     }
-    return center(UI.frames[seat].querySelector('.av'));
+    var fr = UI.frames[seat];
+    return center((fr._e && fr._e.av) || fr.querySelector('.av'));
   }
   // 標籤放在線上不被玩家框、提示框、中央的牌蓋住的位置。pt(t)＝線上 t 處的點
   function freeAt(pt, lw, lh) {

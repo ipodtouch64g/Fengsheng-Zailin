@@ -10,6 +10,10 @@
 <meta name="theme-color" content="#000000">
 <!-- iPhone「加入主畫面」的圖示：主選單封面右上女人的頭，180×180 -->
 <link rel="apple-touch-icon" href="assets/ui/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preload" as="image" href="assets/ui/menu_bg.webp" fetchpriority="high">
+<link rel="prefetch" as="script" href="js/data/tutorial-lessons.js">
+<link rel="prefetch" as="script" href="js/ui/tutorial.js">
 <title>風聲再臨 單機版</title>
 
 <!-- 樣式模組 -->
@@ -134,20 +138,18 @@
 </div>
 <audio id="bgm" data-src="assets/audio/bgm.mp3" loop preload="none"></audio>
 
-<!-- 資料、規則引擎、AI、介面與主程式模組 -->
-<script src="js/data/cards.js"></script>
-<script src="js/core/engine.js"></script>
-<script src="js/ai/base-ai.js"></script>
-<script src="js/data/roles-data.js"></script>
-<script src="js/core/roles-engine.js"></script>
-<script src="js/ai/roles-ai.js"></script>
-<script src="js/data/guides.js"></script>
-<script src="js/ui/board.js"></script>
-<script src="js/ui/fx-dialogs.js"></script>
-<script src="js/ui/controller.js"></script>
-<script src="js/ui/overlays.js"></script>
-<script src="js/data/tutorial-lessons.js"></script>
-<script src="js/ui/tutorial.js"></script>
-<script src="js/app/main.js"></script>
+<!-- 資料、規則引擎、AI、介面與主程式模組（教學模組於開啟卡牌一覽／教學時按需載入） -->
+<script defer src="js/data/cards.js"></script>
+<script defer src="js/core/engine.js"></script>
+<script defer src="js/ai/base-ai.js"></script>
+<script defer src="js/data/roles-data.js"></script>
+<script defer src="js/core/roles-engine.js"></script>
+<script defer src="js/ai/roles-ai.js"></script>
+<script defer src="js/data/guides.js"></script>
+<script defer src="js/ui/board.js"></script>
+<script defer src="js/ui/fx-dialogs.js"></script>
+<script defer src="js/ui/controller.js"></script>
+<script defer src="js/ui/overlays.js"></script>
+<script defer src="js/app/main.js"></script>
 </body>
 </html>
