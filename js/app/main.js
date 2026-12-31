@@ -151,7 +151,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureTut() {
     if (S.Tut && !S.Tut._lazy) return Promise.resolve(S.Tut);
     if (!tutLoadP) {
-      tutLoadP = loadScriptSeq(['js/data/tutorial-lessons.js?v=r6', 'js/ui/tutorial.js?v=r6'])
+      tutLoadP = loadScriptSeq(['js/data/tutorial-lessons.js?v=r7', 'js/ui/tutorial.js?v=r7'])
         .then(function () { return S.Tut; })
         .catch(function (err) { tutLoadP = null; Main.error(err); throw err; });
     }
@@ -171,8 +171,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureHistory() {
     if (S.HistoryView && S.PromptExport) return Promise.resolve(S.HistoryView);
     if (!histLoadP) {
-      histLoadP = loadStyleOnce('css/history-theme.css?v=r6')
-        .then(function () { return loadScriptSeq(['js/core/prompt-export.js?v=r6', 'js/ui/history-view.js?v=r6']); })
+      histLoadP = loadStyleOnce('css/history-theme.css?v=r7')
+        .then(function () { return loadScriptSeq(['js/core/prompt-export.js?v=r7', 'js/ui/history-view.js?v=r7']); })
         .then(function () { return S.HistoryView; })
         .catch(function (err) { histLoadP = null; Main.error(err); throw err; });
     }
@@ -243,7 +243,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function gameMenu() {
     if (UI.tut) { S.Tut.menu(); return; }   // 教學關：重來、卡牌一覽、離開
     UI.modal('<h2>選單</h2><p>電腦反應速度、音樂音量、語音音量在主選單調整。</p>',
-      [{ label: '繼續遊戲', cls: 'primary', value: 'go' }, { label: '規則說明', value: 'rules' }, { label: '角色攻略', value: 'guide' }, { label: '卡牌一覽', value: 'cards' }, { label: '📜 歷史復盤', value: 'history' }, { label: set.mute ? '♪ 打開音樂' : '♪ 關閉音樂', value: 'mute' }, { label: set.voice > 0 ? '🗣 關閉語音' : '🗣 打開語音', value: 'voice' }]
+      [{ label: '繼續遊戲', cls: 'primary', value: 'go' }, { label: '規則說明', value: 'rules' }, { label: '角色攻略', value: 'guide' }, { label: '卡牌一覽', value: 'cards' }, { label: '歷史復盤', value: 'history' }, { label: set.mute ? '♪ 打開音樂' : '♪ 關閉音樂', value: 'mute' }, { label: set.voice > 0 ? '🗣 關閉語音' : '🗣 打開語音', value: 'voice' }]
         .concat(V.mob ? [{ label: (set.poyiMine ? '☑' : '☐') + ' 只在情報傳到自己時才詢問破譯', value: 'poyi', cls: 'wide' }] : [])   // 手機版：勾選框不放在牌桌下緣（容易誤觸）
         .concat([{ label: '重新開始', value: 'again' }, { label: '回主選單', value: 'menu' }]), { cls: 'gmenu' }).then(function (v) {
         if (v === 'again') Main.start(); else if (v === 'menu') Main.toMenu();
