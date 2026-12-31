@@ -49,6 +49,10 @@ html = html.replace(/<link rel="prefetch" as="script" href="([^"]+)">\n?/g, (_, 
   lazyScripts.push(stripQ(href));
   return '';
 });
+html = html.replace(/<link rel="prefetch" as="style" href="([^"]+)">\n?/g, (_, href) => {
+  const css = fs.readFileSync(path.join(ROOT, stripQ(href)), 'utf8');
+  return `<style>\n${css.trimEnd()}\n</style>\n`;
+});
 html = html.replace(/<link rel="(?:manifest|preload)"[^>]*>\n?/g, '');
 
 // 2. Inline CSS stylesheets (converting url("../assets/...") in tokens.css to data URIs)

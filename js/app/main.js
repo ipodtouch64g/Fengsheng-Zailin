@@ -151,12 +151,36 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureTut() {
     if (S.Tut && !S.Tut._lazy) return Promise.resolve(S.Tut);
     if (!tutLoadP) {
-      tutLoadP = loadScriptSeq(['js/data/tutorial-lessons.js?v=r5', 'js/ui/tutorial.js?v=r5'])
+      tutLoadP = loadScriptSeq(['js/data/tutorial-lessons.js?v=r6', 'js/ui/tutorial.js?v=r6'])
         .then(function () { return S.Tut; })
         .catch(function (err) { tutLoadP = null; Main.error(err); throw err; });
     }
     return tutLoadP;
   }
+  var histLoadP = null, histCssLoaded = false;
+  function loadStyleOnce(href) {
+    if (S.SINGLE || histCssLoaded) return Promise.resolve();
+    histCssLoaded = true;
+    return new Promise(function (resolve) {
+      var lk = document.createElement('link');
+      lk.rel = 'stylesheet'; lk.href = href;
+      lk.onload = resolve; lk.onerror = resolve;
+      document.head.appendChild(lk);
+    });
+  }
+  function ensureHistory() {
+    if (S.HistoryView && S.PromptExport) return Promise.resolve(S.HistoryView);
+    if (!histLoadP) {
+      histLoadP = loadStyleOnce('css/history-theme.css?v=r6')
+        .then(function () { return loadScriptSeq(['js/core/prompt-export.js?v=r6', 'js/ui/history-view.js?v=r6']); })
+        .then(function () { return S.HistoryView; })
+        .catch(function (err) { histLoadP = null; Main.error(err); throw err; });
+    }
+    return histLoadP;
+  }
+  Main.openHistory = function (matchId) {
+    return ensureHistory().then(function (HV) { return HV.open(matchId || null); });
+  };
   if (!S.Tut) {
     S.Tut = {
       _lazy: true,
@@ -170,17 +194,19 @@ var FS = globalThis.FS || (globalThis.FS = {});
 
   Main.start = function (over) {
     $('modal').classList.add('hidden');
+    if (S.HistoryView) S.HistoryView.close();
     var g = new S.Game({ players: (over && over.players) || +set.players, markers: !!+set.markers, roles: !!+set.roles, agents: agentsOn(), humanSeat: 0, startSeat: set.start });
     g.setup();
     g.players.forEach(function (p) { p.ctrl = p.human ? UI.controller : S.AI.controller; if (!p.human) p.aiLevel = set.ai; });
     S.AI.attach(g);
+    if (S.Recorder) S.Recorder.attach(g, { humanSeat: 0, aiLevel: set.ai, save: true });
     Main.game = g;
     show('game');
     UI.init(g, { humanSeat: 0 });
     Main.musicStart();
     g.start().catch(Main.error);
   };
-  Main.toMenu = function () { if (S.Tut) S.Tut.stop(); UI.game = null; Main.game = null; stopBgm(); $('modal').classList.add('hidden'); show('menu'); };
+  Main.toMenu = function () { if (S.Tut) S.Tut.stop(); if (S.HistoryView) S.HistoryView.close(); UI.game = null; Main.game = null; stopBgm(); $('modal').classList.add('hidden'); show('menu'); };
   Main.show = show;
   Main.error = function (e) {
     console.error(e);
@@ -217,7 +243,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function gameMenu() {
     if (UI.tut) { S.Tut.menu(); return; }   // 教學關：重來、卡牌一覽、離開
     UI.modal('<h2>選單</h2><p>電腦反應速度、音樂音量、語音音量在主選單調整。</p>',
-      [{ label: '繼續遊戲', cls: 'primary', value: 'go' }, { label: '規則說明', value: 'rules' }, { label: '角色攻略', value: 'guide' }, { label: '卡牌一覽', value: 'cards' }, { label: set.mute ? '♪ 打開音樂' : '♪ 關閉音樂', value: 'mute' }, { label: set.voice > 0 ? '🗣 關閉語音' : '🗣 打開語音', value: 'voice' }]
+      [{ label: '繼續遊戲', cls: 'primary', value: 'go' }, { label: '規則說明', value: 'rules' }, { label: '角色攻略', value: 'guide' }, { label: '卡牌一覽', value: 'cards' }, { label: '📜 歷史復盤', value: 'history' }, { label: set.mute ? '♪ 打開音樂' : '♪ 關閉音樂', value: 'mute' }, { label: set.voice > 0 ? '🗣 關閉語音' : '🗣 打開語音', value: 'voice' }]
         .concat(V.mob ? [{ label: (set.poyiMine ? '☑' : '☐') + ' 只在情報傳到自己時才詢問破譯', value: 'poyi', cls: 'wide' }] : [])   // 手機版：勾選框不放在牌桌下緣（容易誤觸）
         .concat([{ label: '重新開始', value: 'again' }, { label: '回主選單', value: 'menu' }]), { cls: 'gmenu' }).then(function (v) {
         if (v === 'again') Main.start(); else if (v === 'menu') Main.toMenu();
@@ -225,6 +251,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
         else if (v === 'rules') Main.rules().then(resume);
         else if (v === 'guide') { resume(); UI.openGuide(null); }
         else if (v === 'cards') { resume(); S.Tut.openList(); }
+        else if (v === 'history') { resume(); Main.openHistory(null); }
         else if (v === 'voice') { if (set.voice > 0) { set.voiceKeep = set.voice; set.voice = 0; } else set.voice = set.voiceKeep > 0 ? set.voiceKeep : 0.8; save(); refresh(); resume(); }
         else { if (v === 'mute') toggleMute(); resume(); }
       });
@@ -269,6 +296,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     $('btn-rules').addEventListener('click', Main.rules);
     $('btn-guide').addEventListener('click', function () { UI.openGuide(null); });
     $('btn-cards').addEventListener('click', function () { S.Tut.openList(); });
+    if ($('btn-history')) $('btn-history').addEventListener('click', function () { Main.openHistory(null); });
     $('btn-guide2').addEventListener('click', function () { UI.openGuide(null); });
     $('btn-rules2').addEventListener('click', function () { Main.rules().then(function () { if (UI.pending) UI.flow[UI.pending.req.type](UI.pending.req); }); });
     $('btn-menu').addEventListener('click', gameMenu);

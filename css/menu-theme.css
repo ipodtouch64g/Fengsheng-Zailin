@@ -275,38 +275,43 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
   margin-top: 19px;
 }
 .menu-actions::before, .menu-actions::after {
   content: "";
   flex: 1;
+  min-width: 18px;
   height: 9px;
   background: var(--fsa18) center / 100% 100% no-repeat;
   opacity: .68;
 }
 #menu .menu-actions .btn {
   position: relative;
-  min-width: 245px;
+  min-width: 168px;
   height: 58px;
-  padding: 0 38px;
+  padding: 0 22px;
   border: 1px solid #b69b68;
   border-image: none;
   border-radius: 2px;
   background: linear-gradient(115deg, #384033, #1d2b24 60%, #344034);
   box-shadow: inset 0 0 0 3px #142119, inset 0 0 0 4px #b89d644d, 0 3px 7px #0008;
   color: #f8ebc7;
-  font: 800 25px/1 var(--fs-display);
-  letter-spacing: .16em;
-  text-indent: .16em;
+  font: 800 23px/1 var(--fs-display);
+  letter-spacing: .1em;
+  text-indent: .1em;
   filter: none;
+  white-space: nowrap;
 }
 #menu .menu-actions #btn-start {
-  min-width: 320px;
+  min-width: 220px;
   border-color: #dfbc80;
   background: linear-gradient(110deg, #68262a, #8d3736 49%, #63232a);
   box-shadow: inset 0 0 0 3px #4c1c21, inset 0 0 0 4px #c69b6c9c, 0 3px 8px #0009;
 }
+#menu .menu-actions #btn-guide { min-width: 168px; }
+#menu .menu-actions #btn-cards { min-width: 228px; }
+#menu .menu-actions #btn-history { min-width: 168px; }
 #menu .menu-actions .btn:hover { filter: brightness(1.14); }
 #menu .menu-actions .btn:active { transform: translateY(1px); }
 #menu-foot {
