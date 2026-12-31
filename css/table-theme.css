@@ -24,7 +24,7 @@
 }
 #table::before {
   content: "";
-  inset: 7px 7px calc(var(--phase-h) + 7px);
+  inset: calc(7px + var(--safe-table-t)) calc(7px + var(--safe-table-r)) calc(var(--phase-h) + 7px) calc(7px + var(--safe-l));
   width: auto;
   height: auto;
   transform: none;
@@ -32,7 +32,7 @@
   box-shadow: 0 0 0 3px rgb(7 18 15 / 20%), inset 0 0 0 3px rgb(7 18 15 / 18%);
 }
 #table::after {
-  inset: 11px 11px calc(var(--phase-h) + 11px);
+  inset: calc(11px + var(--safe-table-t)) calc(11px + var(--safe-table-r)) calc(var(--phase-h) + 11px) calc(11px + var(--safe-l));
   --corner: linear-gradient(#d3b278, #d3b278);
   background:
     var(--corner) left top / 22px 2px, var(--corner) left top / 2px 22px,
@@ -45,8 +45,8 @@
 #seats::before, #seats::after {
   content: "";
   position: absolute;
-  left: 50%;
-  top: calc(62% - var(--phase-h) * .62);
+  left: calc(50% + (var(--safe-l) - var(--safe-table-r)) / 2);
+  top: calc(62% + var(--safe-table-t) * .38 - var(--phase-h) * .62);
   width: calc(var(--avatar-h) * .8);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
@@ -68,7 +68,7 @@
 
 /* 控制台上緣的標題、回合計數與工具鍵。 */
 #topbar {
-  padding: 0 24px;
+  padding: var(--safe-t) calc(24px + var(--safe-r)) 0 calc(24px + var(--safe-l));
   background:
     linear-gradient(90deg, transparent 16%, #d9be7880 50%, transparent 84%) center bottom 3px / 100% 1px no-repeat,
     linear-gradient(90deg, #101a18, #1c2924 44%, #1c2924 56%, #101a18);
@@ -409,9 +409,13 @@
 #lines text { font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
 
 /* 橫向小螢幕開啟紀錄時，手牌仍有整行寬度可供點選。 */
-html.mob #dash { grid-column: 1 / -1; }
+#log-title { padding-right: calc(25px + var(--safe-r)); }
+#log { padding-right: calc(12px + var(--safe-r)); }
+#askall { padding-right: calc(12px + var(--safe-r)); }
+html:not(.mob) #askall { padding-bottom: calc(8px + var(--safe-dash-b)); }
+html.mob #dash { grid-column: 1 / -1; padding-right: calc(14px + var(--safe-r)); }
 html.mob #side { grid-row: 2; }
-html.mob #log-title { padding: 9px 18px; }
+html.mob #log-title { padding: calc(9px + var(--safe-t)) calc(18px + var(--safe-r)) 9px 18px; }
 html.mob #log-title small { margin-top: 3px; }
 html.mob #askall { padding-top: 6px; }
 html.mob #poyimine { padding-bottom: 6px; }

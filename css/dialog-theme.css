@@ -262,7 +262,7 @@
   z-index: -1;
 }
 #idintro::before {
-  inset: 4.4% 3%;
+  inset: calc(4.4% + var(--safe-t)) calc(3% + var(--safe-r)) calc(4.4% + var(--safe-b)) calc(3% + var(--safe-l));
   border: 4px double #b29b6d74;
   background:
     linear-gradient(135deg, #c8ad6e 0 2px, transparent 2px 7px, #c8ad6e 7px 8px, transparent 8px 13px, #c8ad6e 13px 14px, transparent 14px) left top / 48px 48px,
@@ -271,7 +271,7 @@
     linear-gradient(315deg, #c8ad6e 0 2px, transparent 2px 7px, #c8ad6e 7px 8px, transparent 8px 13px, #c8ad6e 13px 14px, transparent 14px) right bottom / 48px 48px;
   background-repeat: no-repeat;
 }
-#idintro::after { inset: 5.4% 3.65%; border: 1px solid #b29b6d39; }
+#idintro::after { inset: calc(5.4% + var(--safe-t)) calc(3.65% + var(--safe-r)) calc(5.4% + var(--safe-b)) calc(3.65% + var(--safe-l)); border: 1px solid #b29b6d39; }
 #idintro .ib-wrap { width: min(1100px, 72%); }
 #idintro .ib-plain { width: auto; }
 #idintro.ib-jun { --dialog-banner: var(--fsa20); }

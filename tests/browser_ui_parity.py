@@ -608,6 +608,101 @@ class BrowserUIParityTests(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_09_apple_hig_edge_to_edge_iphone_and_ipad_safe_areas(self):
+        cases = [
+            {
+                "name": "iphone_land_l",
+                "vp": {"width": 852, "height": 393}, "touch": True, "mobile": True,
+                "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+                "orient": 90, "insets": {"top": 0, "right": 59, "bottom": 21, "left": 59}, "url": "index.html",
+            },
+            {
+                "name": "iphone_land_r",
+                "vp": {"width": 852, "height": 393}, "touch": True, "mobile": True,
+                "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+                "orient": -90, "insets": {"top": 0, "right": 59, "bottom": 21, "left": 59}, "url": "index.html",
+            },
+            {
+                "name": "iphone_port",
+                "vp": {"width": 393, "height": 852}, "touch": True, "mobile": True,
+                "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+                "orient": 0, "insets": {"top": 59, "right": 0, "bottom": 34, "left": 0}, "url": "index.html",
+            },
+            {
+                "name": "ipad_touch_pwa",
+                "vp": {"width": 1180, "height": 820}, "touch": True, "mobile": False,
+                "ua": "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+                "orient": 90, "insets": {"top": 24, "right": 0, "bottom": 20, "left": 0}, "url": "index.html",
+            },
+            {
+                "name": "ipad_pc_13in",
+                "vp": {"width": 1366, "height": 1024}, "touch": False, "mobile": False,
+                "ua": "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+                "orient": 90, "insets": {"top": 24, "right": 0, "bottom": 20, "left": 0}, "url": "index.html?mode=pc",
+            },
+        ]
+        for c in cases:
+            ctx = self.browser.new_context(viewport=c["vp"], has_touch=c["touch"], is_mobile=c["mobile"], user_agent=c["ua"])
+            ctx.add_init_script(f"Object.defineProperty(window, 'orientation', {{ configurable: true, get: () => {c['orient']} }});")
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            try:
+                cdp = ctx.new_cdp_session(page)
+                cdp.send("Emulation.setSafeAreaInsetsOverride", {"insets": c["insets"]})
+                page.goto(f"{self.base_url}/{c['url']}", wait_until="load")
+                res = page.evaluate("""() => {
+                  const g = new FS.Game({ players: 8, markers: true, roles: true, agents: true, humanSeat: 0, startSeat: 0 });
+                  g.setup();
+                  FS.Main.game = g;
+                  FS.Main.show('game');
+                  FS.UI.init(g, { humanSeat: 0 });
+                  const rect = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom }; };
+                  return {
+                    stage: rect(document.getElementById('stage')),
+                    me: rect(document.getElementById('me')),
+                    deck: rect(document.getElementById('deckinfo')),
+                    sideBtn: rect(document.getElementById('btn-side')),
+                    poyi: rect(document.getElementById('poyimine')),
+                    seats: Array.from(document.querySelectorAll('#seats .pf')).map(rect),
+                    safe: window.FSView.safe,
+                    rot: window.FSView.rot
+                  };
+                }""")
+                vp = c["vp"]
+                self.assertLessEqual(abs(res["stage"]["x"]), 1.5, f"{c['name']} stage x gap")
+                self.assertLessEqual(abs(res["stage"]["y"]), 1.5, f"{c['name']} stage y gap")
+                self.assertAlmostEqual(res["stage"]["w"], vp["width"], delta=2.0, msg=f"{c['name']} must fill full width")
+                self.assertAlmostEqual(res["stage"]["h"], vp["height"], delta=2.0, msg=f"{c['name']} must fill full height")
+
+                if c["name"] == "iphone_land_l":
+                    self.assertGreaterEqual(res["me"]["x"], 59, "Left #me must clear Dynamic Island")
+                    self.assertGreaterEqual(res["deck"]["x"], 59, "Left #deckinfo must clear Dynamic Island")
+                    for s in res["seats"]:
+                        self.assertGreaterEqual(s["x"], 59, "Seats must clear left Dynamic Island")
+                    self.assertGreaterEqual(res["sideBtn"]["r"], vp["width"] - 25, "Non-island right side must not waste black-bar margin")
+                elif c["name"] == "iphone_land_r":
+                    for s in res["seats"]:
+                        self.assertLessEqual(s["r"], vp["width"] - 59, "Seats must clear right Dynamic Island")
+                    self.assertLessEqual(res["sideBtn"]["r"], vp["width"] - 59, "sideBtn must clear right Dynamic Island")
+                    self.assertLessEqual(res["me"]["x"], 26, "Non-island left side must stay flush")
+                elif c["name"] == "iphone_port":
+                    self.assertTrue(res["rot"])
+                    self.assertGreaterEqual(res["me"]["y"], 59, "Portrait rotated #me must clear top Dynamic Island")
+                    for s in res["seats"]:
+                        self.assertGreaterEqual(s["y"], 59, "Portrait rotated seats must clear top Dynamic Island")
+                elif c["name"] == "ipad_touch_pwa":
+                    for s in res["seats"]:
+                        self.assertGreaterEqual(s["y"], 24, "iPad PWA seats must clear top status bar")
+                    self.assertLessEqual(res["me"]["b"], vp["height"] - 14, "iPad PWA #me must clear Home Indicator")
+                elif c["name"] == "ipad_pc_13in":
+                    self.assertLessEqual(res["me"]["b"], vp["height"] - 14, "iPad PC #me must clear Home Indicator")
+                    self.assertLessEqual(res["poyi"]["b"], vp["height"] - 18, "iPad PC #poyimine must clear Home Indicator")
+
+                self.assertEqual(errors, [], f"Errors in {c['name']}: {errors}")
+            finally:
+                ctx.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
