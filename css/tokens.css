@@ -1,0 +1,26 @@
+/* 靜態美術資源變數表（由單檔內嵌 Data URI 抽離至 assets/ 目錄） */
+:root {
+  --fsa0: url("../assets/ui/menu_bg.webp");
+  --fsa1: url("../assets/ui/mark_lock.webp");
+  --fsa2: url("../assets/ui/mark_tiger.webp");
+  --fsa3: url("../assets/cards/back.webp");
+  --fsa4: url("../assets/ui/mark_see.webp");
+  --fsa5: url("../assets/ui/panel_me.webp");
+  --fsa6: url("../assets/ui/btn_gold.webp");
+  --fsa7: url("../assets/ui/btn_red.webp");
+  --fsa8: url("../assets/ui/btn_blue.webp");
+  --fsa9: url("../assets/ui/btn_green.webp");
+  --fsa10: url("../assets/ui/btn_purple.webp");
+  --fsa11: url("../assets/ui/btn_brown.webp");
+  --fsa12: url("../assets/ui/agent-01.webp");
+  --fsa13: url("../assets/ui/agent-02.webp");
+  --fsa14: url("../assets/ui/agent-03.webp");
+  --fsa15: url("../assets/ui/agent-04.webp");
+  --fsa16: url("../assets/ui/agent-05.webp");
+  --fsa17: url("../assets/ui/agent-06.webp");
+  --fsa18: url("../assets/ui/divider_wave.webp");
+  --fsa19: url("../assets/ui/table_bg.webp");
+  --fsa20: url("../assets/ui/banner_jun.webp");
+  --fsa21: url("../assets/ui/banner_qian.webp");
+  --fsa22: url("../assets/ui/banner_te.webp");
+}
