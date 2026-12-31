@@ -420,10 +420,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
     }).join('');
     UI.modal('<h2>' + (res.winners.length ? (won ? '你獲勝了！' : '你輸了') : '平手') + '</h2>' + winHTML + sumHTML + '<p>' + esc(res.text) + '。共 ' + g.turnNo + ' 回合。</p>' +
       '<table><tr><th>玩家</th><th>勝負</th><th>身分</th><th>狀態</th><th>紅</th><th>藍</th><th>雙色</th><th>假</th><th>用牌</th><th>擊殺</th></tr>' + rows + '</table>',
-      [{ label: '再來一局', cls: 'primary', value: 'again' }, { label: '看牌桌', value: 'view' }, { label: '回主選單', value: 'menu' }], { cls: 'result' }).then(function (v) {
+      [{ label: '再來一局', cls: 'primary', value: 'again' }, { label: '本局復盤分析', value: 'review' }, { label: '看牌桌', value: 'view' }, { label: '回主選單', value: 'menu' }], { cls: 'result' }).then(function (v) {
         if (v === 'again') S.Main.start();
+        else if (v === 'review' && S.Main.openHistory) S.Main.openHistory(S.Recorder && S.Recorder.lastMatchId);
         else if (v === 'menu') S.Main.toMenu();
-        else UI.buttons([{ label: '再來一局', cls: 'primary', fn: function () { S.Main.start(); } }, { label: '結算表', fn: function () { UI.showResult(res); } }, { label: '回主選單', fn: function () { S.Main.toMenu(); } }]);
+        else UI.buttons([
+          { label: '再來一局', cls: 'primary', fn: function () { S.Main.start(); } },
+          { label: '本局復盤', fn: function () { if (S.Main.openHistory) S.Main.openHistory(S.Recorder && S.Recorder.lastMatchId); } },
+          { label: '結算表', fn: function () { UI.showResult(res); } },
+          { label: '回主選單', fn: function () { S.Main.toMenu(); } }
+        ]);
       });
   };
 

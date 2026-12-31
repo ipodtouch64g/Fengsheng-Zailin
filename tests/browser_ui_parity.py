@@ -519,6 +519,95 @@ class BrowserUIParityTests(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_08_match_history_replay_and_prompt_export(self):
+        ctx, page, errors, failed_http = self.new_tablet_page("index.html", seed=99)
+        try:
+            # 1. Verify #btn-history exists in menu without overflowing #menu-panel and history UI is lazy (not loaded on boot)
+            boot = page.evaluate("""() => {
+              const panel = document.getElementById('menu-panel').getBoundingClientRect();
+              const btn = document.getElementById('btn-history').getBoundingClientRect();
+              return {
+                lazyBeforeClick: !FS.HistoryView && !FS.PromptExport,
+                fitsPanel: btn.left >= panel.left - 2 && btn.right <= panel.right + 2 && btn.width > 60
+              };
+            }""")
+            self.assertTrue(boot["lazyBeforeClick"], "history-view.js and prompt-export.js should stay lazy on boot")
+            self.assertTrue(boot["fitsPanel"], f"#btn-history must fit cleanly inside #menu-panel: {boot}")
+
+            # 2. Play a full 5-player roles+agents match with FS.Recorder saving into real IndexedDB
+            match_id = page.evaluate("""async () => {
+              await FS.HistoryStore.clearAll();
+              const g = new FS.Game({ players: 5, markers: true, roles: true, agents: true, humanSeat: 0, startSeat: 0 });
+              g.setup();
+              g.players.forEach(p => {
+                if (p.seat === 0) {
+                  p.ctrl = { ask(game, me, req) { return FS.AI.ask(game, Object.assign({}, me, { aiLevel: 'novice' }), req); } };
+                } else {
+                  p.ctrl = FS.AI.controller;
+                  p.aiLevel = 'expert';
+                }
+              });
+              FS.AI.attach(g);
+              const handle = FS.Recorder.attach(g, { humanSeat: 0, aiLevel: 'expert', save: true });
+              await g.start();
+              // Ensure IndexedDB write settles
+              await FS.HistoryStore.saveMatch(handle.getRecord());
+              return handle.getId();
+            }""")
+            self.assertTrue(match_id.startswith("m_"))
+
+            # 3. Reload page to confirm IndexedDB persists match across full page reload
+            page.reload(wait_until="load")
+            page.click("#btn-history")
+            page.wait_for_selector("#history-overlay:not(.hidden) .hs-match", timeout=5000)
+
+            # 4. Open match replay, verify God View vs Player View toggle, stepper, Decisions, Exposure SVG, Export Prompt & Note
+            ui_check = page.evaluate("""async (mid) => {
+              document.querySelector('[data-act="open-match"]').click();
+              await new Promise(r => setTimeout(r, 80));
+              const godHands = document.querySelectorAll('#history-overlay .hs-seat:not(.me) .hs-card-pill:not(.back)').length;
+              // Toggle to Player View
+              document.querySelector('[data-act="view-mode"][data-val="player"]').click();
+              await new Promise(r => setTimeout(r, 40));
+              const playerBacks = document.querySelectorAll('#history-overlay .hs-seat:not(.me) .hs-card-pill.back').length;
+              // Step forward
+              document.querySelector('[data-act="step-go"][data-val="1"]').click();
+              // Decisions tab
+              document.querySelector('[data-act="tab"][data-val="decisions"]').click();
+              const decTabText = document.getElementById('history-overlay').textContent;
+              // Exposure tab
+              document.querySelector('[data-act="tab"][data-val="exposure"]').click();
+              const hasSvgChart = !!document.querySelector('#history-overlay svg polyline');
+              // Export tab + save note
+              document.querySelector('[data-act="tab"][data-val="export"]').click();
+              const ta = document.getElementById('hs-note-input');
+              ta.value = 'E2E 復盤測試筆記';
+              document.querySelector('[data-act="save-note"]').click();
+              await new Promise(r => setTimeout(r, 80));
+              const saved = await FS.HistoryStore.getMatch(mid);
+              const md = FS.PromptExport.buildMarkdown(saved);
+              return {
+                godHands,
+                playerBacks,
+                hasDecHeader: decTabText.includes('關鍵決策覆盤'),
+                hasSvgChart,
+                savedNote: saved && saved.note,
+                promptLen: md.length,
+                promptHasRules: md.includes('遊戲完整規則書') && md.includes('全 15 種功能牌精確效果速查')
+              };
+            }""", match_id)
+            self.assertGreater(ui_check["godHands"], 0, "God View must reveal opponent hand cards")
+            self.assertGreater(ui_check["playerBacks"], 0, "Player View must mask opponent hand cards")
+            self.assertTrue(ui_check["hasDecHeader"])
+            self.assertTrue(ui_check["hasSvgChart"], "Exposure tab must render SVG suspicion curve")
+            self.assertEqual(ui_check["savedNote"], "E2E 復盤測試筆記")
+            self.assertGreater(ui_check["promptLen"], 3500)
+            self.assertTrue(ui_check["promptHasRules"])
+            self.assertEqual(failed_http, [], f"HTTP errors: {failed_http}")
+            self.assertEqual(errors, [], f"Console errors: {errors}")
+        finally:
+            ctx.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
