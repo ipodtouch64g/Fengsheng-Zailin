@@ -6,11 +6,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   var $ = U.$, el = U.el, esc = U.esc, sleep = U.sleep, pad = U.pad, N = U.N, center = U.center, NS = U.NS;
 
   // ---------- 出牌與技能的動作（2026-11-25：慢慢打出來、慢慢結算） ----------
-  function setFlyVars(el0, x0, y0, k0, x1, y1, k1) {
-    var st = el0.style;
-    st.setProperty('--fx0', x0 + 'px'); st.setProperty('--fy0', y0 + 'px'); st.setProperty('--fk0', String(k0));
-    st.setProperty('--fx1', x1 + 'px'); st.setProperty('--fy1', y1 + 'px'); st.setProperty('--fk1', String(k1));
-  }
+  // 使用實體 translate3d + transition（避免 CSS 變數在 iPad Safari WebKit 退回軟體渲染掉幀）
   function seatCenter(seat) {   // 玩家在畫面上的位置：自己＝手牌區中央，別人＝頭像
     if (seat === UI.me) { var h = $('hand'); return h && h.children.length ? center(h) : center(UI.frames[UI.me]); }
     var f = UI.frames[seat]; return f ? center((f._e && f._e.av) || f.querySelector('.av') || f) : null;
@@ -25,9 +21,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (hc) { hc.style.visibility = 'hidden'; $('hand')._handKey = ''; }
     var fly = UI.cardEl(card, 'mid', secret); fly.classList.add('flycard');
     var ms = Math.round(750 * UI.pace());
-    setFlyVars(fly, from.x, from.y, k, to.x, to.y, 1);
-    fly.style.animation = 'fsFly ' + ms + 'ms cubic-bezier(.25,.7,.3,1) forwards';
+    fly.style.transform = 'translate3d(' + from.x + 'px,' + from.y + 'px,0) translate(-50%,-50%) scale(' + k + ')';
+    fly.style.transition = 'transform ' + ms + 'ms cubic-bezier(.25,.7,.3,1)';
     $('fx').appendChild(fly);
+    void fly.offsetWidth;
+    fly.style.transform = 'translate3d(' + to.x + 'px,' + to.y + 'px,0) translate(-50%,-50%) scale(1)';
     await sleep(ms + 30);
     if (fly.parentNode) fly.parentNode.removeChild(fly);
     box.style.visibility = '';
@@ -104,7 +102,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var di = $('deckinfo'), s = di && di.querySelector(which === 'deck' ? '.di-deck' : '.di-disc');
     return center(s || di);
   }
-  function pileBump(which) {   // 牌飛進／飛出時，計數閃一下（交替兩個同名 keyframe，零 reflow 零 WAAPI 開銷）
+  function pileBump(which) {   // 牌飛進／飛出時，計數閃一下（交替兩個同名 keyframe，零 reflow）
     var di = $('deckinfo'), s = di && di.querySelector(which === 'deck' ? '.di-deck' : '.di-disc');
     if (!s) return;
     s._bf = !s._bf;
@@ -118,36 +116,43 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var cnt = Math.min(4, n), els = [], toTfs = [], ms = Math.round((o.ms || 650) * UI.pace()), gap = o.gap == null ? 18 : o.gap;
     var fi = o.fadeIn ? Math.round(300 * UI.pace()) : 0;
     var k0 = o.k0 || 0.8, k1 = o.k1 || 0.8, frag = document.createDocumentFragment();
-    var moveAnim = (o.fade ? 'fsFadeFly ' : 'fsFly ') + ms + 'ms cubic-bezier(.25,.7,.3,1) forwards';
+    var MOVE = 'transform ' + ms + 'ms cubic-bezier(.25,.7,.3,1), opacity ' + ms + 'ms ease';
     for (var i = 0; i < cnt; i++) {
       var e = faces && faces[i] ? UI.cardEl(faces[i], 'small') : el('div', 'card small flyback'), dx = (i - (cnt - 1) / 2) * gap;
       e.classList.add('flycard');
-      setFlyVars(e, a.x + dx, a.y, k0, b.x + dx, b.y, k1);
       e.style.transform = 'translate3d(' + (a.x + dx) + 'px,' + a.y + 'px,0) translate(-50%,-50%) scale(' + k0 + ')';
-      e.style.animation = fi ? ('fsFadeIn ' + fi + 'ms ease forwards') : moveAnim;
+      e.style.transition = fi ? 'opacity ' + fi + 'ms ease' : MOVE;
+      if (fi) e.style.opacity = '0';
       frag.appendChild(e); els.push(e);
       toTfs.push('translate3d(' + (b.x + dx) + 'px,' + b.y + 'px,0) translate(-50%,-50%) scale(' + k1 + ')');
     }
     if (n > cnt) {
       var more = el('div', 'flymore', '×' + n);
-      setFlyVars(more, a.x, a.y, 1, b.x, b.y, 1);
       more.style.transform = 'translate3d(' + a.x + 'px,' + a.y + 'px,0) translate(-50%,-50%)';
-      more.style.animation = fi ? ('fsFadeIn ' + fi + 'ms ease forwards') : moveAnim;
+      more.style.transition = fi ? 'opacity ' + fi + 'ms ease' : MOVE;
+      if (fi) more.style.opacity = '0';
       frag.appendChild(more); els.push(more);
       toTfs.push('translate3d(' + b.x + 'px,' + b.y + 'px,0) translate(-50%,-50%)');
     }
     $('fx').appendChild(frag);
+    void $('fx').offsetWidth;
     if (fi) {   // 在起點憑空淡入（使用者 2026-11-27：抽牌從中心點淡入再進入玩家）
+      for (var f0 = 0; f0 < els.length; f0++) els[f0].style.opacity = '1';
       await sleep(fi + 60);
-      for (var j = 0; j < els.length; j++) els[j].style.animation = moveAnim;
+      for (var f1 = 0; f1 < els.length; f1++) els[f1].style.transition = MOVE;
+      void $('fx').offsetWidth;
+    }
+    for (var j = 0; j < els.length; j++) {
+      els[j].style.transform = toTfs[j];
+      if (o.fade) els[j].style.opacity = '0';
     }
     await sleep(ms + 30);
     if (o.linger) {   // 到了之後停一會兒再淡出
       await sleep(Math.round(o.linger * UI.pace()));
       var fo = Math.round(550 * UI.pace());
       for (var l = 0; l < els.length; l++) {
-        els[l].style.transform = toTfs[l];
-        els[l].style.animation = 'fsFadeOut ' + fo + 'ms ease forwards';
+        els[l].style.transition = 'opacity ' + fo + 'ms ease';
+        els[l].style.opacity = '0';
       }
       await sleep(fo + 30);
     }
@@ -165,23 +170,34 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var inD = {}, inR = {}, rem = 0, remAt = null, sent = 0;
     g.discard.forEach(function (c) { inD[c.id] = 1; }); (g.removed || []).forEach(function (c) { inR[c.id] = 1; });
     var ms = Math.round(600 * UI.pace()), jobs = [];
-    // 先批次讀座標，再批次寫入與啟動純 CSS GPU 動畫（零 reflow）
+    // 先批次讀座標，再單次 DocumentFragment 寫入＋單次 commit，走 CoreAnimation 硬體滑移
     Array.prototype.forEach.call(pl.querySelectorAll('.card'), function (ce) {
       var id = +String(ce.dataset.tip || '').slice(1); if (!inD[id] && !inR[id]) return;
       jobs.push({ ce: ce, a: center(ce), isRem: !!inR[id] });
     });
     if (!jobs.length) return;
-    var frag = document.createDocumentFragment(), created = [];
+    var frag = document.createDocumentFragment(), targets = [];
     jobs.forEach(function (j) {
       var a = j.a, f = j.isRem ? el('div', 'card mid flyback') : j.ce.cloneNode(true);
       f.classList.remove('x-void'); f.classList.add('flycard');
-      setFlyVars(f, a.x, a.y, 1, a.x, j.isRem ? a.y - 40 : a.y, j.isRem ? 0.7 : 0.85);
-      f.style.animation = 'fsFadeFly ' + ms + 'ms ease forwards';
-      frag.appendChild(f); created.push(f);
+      f.style.transform = 'translate3d(' + a.x + 'px,' + a.y + 'px,0) translate(-50%,-50%) scale(1)';
+      f.style.transition = 'transform ' + ms + 'ms ease, opacity ' + ms + 'ms ease';
+      frag.appendChild(f);
+      targets.push({
+        f: f,
+        tf: j.isRem
+          ? 'translate3d(' + a.x + 'px,' + (a.y - 40) + 'px,0) translate(-50%,-50%) scale(.7)'
+          : 'translate3d(' + a.x + 'px,' + a.y + 'px,0) translate(-50%,-50%) scale(.85)'
+      });
       if (j.isRem) { rem++; remAt = remAt || a; } else sent++;
     });
     $('fx').appendChild(frag);
-    setTimeout(function () { created.forEach(function (f) { if (f.parentNode) f.parentNode.removeChild(f); }); }, ms + 60);
+    void $('fx').offsetWidth;
+    for (var ti = 0; ti < targets.length; ti++) {
+      targets[ti].f.style.opacity = '0';
+      targets[ti].f.style.transform = targets[ti].tf;
+    }
+    setTimeout(function () { targets.forEach(function (t) { if (t.f.parentNode) t.f.parentNode.removeChild(t.f); }); }, ms + 60);
     if (sent) setTimeout(function () { pileBump('disc'); }, ms);
     if (rem) tagAt({ x: remAt.x, y: remAt.y + 90 }, '蓋著移出遊戲（試探／秘密下達，不進棄牌堆）', 'rm');
   }
@@ -192,11 +208,13 @@ var FS = globalThis.FS || (globalThis.FS = {});
     for (var i = 0; i < Math.min(3, Math.max(1, n)); i++) {
       var e = face ? UI.cardEl(face, 'small') : el('div', 'card small flyback');
       e.classList.add('flycard');
-      setFlyVars(e, a.x + i * 10, a.y - i * 6, 0.8, b.x + i * 10, b.y - i * 6, 0.8);
-      e.style.animation = 'fsFly ' + ms + 'ms ease forwards';
+      e.style.transform = 'translate3d(' + (a.x + i * 10) + 'px,' + (a.y - i * 6) + 'px,0) translate(-50%,-50%) scale(.8)';
+      e.style.transition = 'transform ' + ms + 'ms ease, opacity ' + ms + 'ms ease';
       frag.appendChild(e); els.push(e);
     }
     $('fx').appendChild(frag);
+    void $('fx').offsetWidth;
+    for (var j = 0; j < els.length; j++) els[j].style.transform = 'translate3d(' + (b.x + j * 10) + 'px,' + (b.y - j * 6) + 'px,0) translate(-50%,-50%) scale(.8)';
     await sleep(ms + 30);
     els.forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
   };
@@ -207,11 +225,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
     UI._pops[key] = now;
     var c = seatCenter(seat); if (!c) return false;
     var p = el('div', 'skpop', UI.skName(sk)), ms = Math.round(1700 * UI.pace());
-    p.style.setProperty('--fx0', c.x + 'px'); p.style.setProperty('--fy0', (c.y + 18) + 'px');
-    p.style.setProperty('--fxm', c.x + 'px'); p.style.setProperty('--fym', (c.y - 12.8) + 'px');
-    p.style.setProperty('--fx1', c.x + 'px'); p.style.setProperty('--fy1', (c.y - 26) + 'px');
-    p.style.animation = 'fsSkPop ' + ms + 'ms ease-out forwards';
+    p.style.transform = 'translate3d(' + c.x + 'px,' + (c.y + 18) + 'px,0) translate(-50%,-50%)';
     $('fx').appendChild(p);
+    void p.offsetWidth;
+    p.style.transition = 'transform ' + ms + 'ms ease-out, opacity ' + Math.round(ms * 0.3) + 'ms ease ' + Math.round(ms * 0.7) + 'ms';
+    p.style.transform = 'translate3d(' + c.x + 'px,' + (c.y - 26) + 'px,0) translate(-50%,-50%)';
+    p.style.opacity = '0';
     setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, ms + 100);
     return true;
   };

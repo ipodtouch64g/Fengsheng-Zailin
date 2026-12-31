@@ -218,6 +218,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
       'emblem_jun', 'emblem_qian', 'emblem_te', 'divider_wave', 'agent-01', 'agent-02', 'agent-03', 'agent-04', 'agent-05', 'agent-06']
       .map(function (n) { return 'assets/ui/' + n + '.webp'; }).concat(['assets/cards/back.webp', 'assets/roles/back.webp']);
     uiUrls.forEach(warmImg);
+    // 閒置時分批暖機 87 張卡面（不強留 Image 物件），避免出牌飛行動畫途中才解碼造成卡頓或白牌
+    var idx = 0, list = S.Cards || [];
+    var defer = window.requestIdleCallback || function (fn) { return setTimeout(fn, 200); };
+    function chunk() {
+      if (document.hidden) { setTimeout(chunk, 1000); return; }
+      var end = Math.min(list.length, idx + 16);
+      for (; idx < end; idx++) warmImg('assets/cards/full/' + pad(list[idx].id) + '.webp');
+      if (idx < list.length) defer(chunk);
+    }
+    setTimeout(function () { defer(chunk); }, 700);
   };
   UI.preloadMatchArt = function (g) {
     if (S.SINGLE || !g) return;
@@ -654,7 +664,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
       e.classList.toggle('on', !!st && on);
       e.classList.toggle('off', !!st && !on);
       e.classList.toggle('sel', !!(st && st.sel && st.sel.indexOf(c.id) >= 0));
-      e.classList.toggle('new', !!(newIds && newIds.indexOf(c.id) >= 0));
+      if (newIds && newIds.indexOf(c.id) >= 0) {
+        e.classList.add('new');
+        e.addEventListener('animationend', function (ev) { ev.currentTarget.classList.remove('new'); }, { once: true });
+      }
     }
     var idSig = idList.join(','), orderChanged = idSig !== h._idSig;
     if (orderChanged) {

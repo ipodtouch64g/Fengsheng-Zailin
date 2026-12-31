@@ -619,14 +619,14 @@ html.mob #modal .rph-card .rp-art { height: 150px; }
 #me .me-note .mis-line { line-height: 1.15; }
 #me .me-note .mis-line .mis { font-size: .8em; }
 #me .me-note .mis-line .mis.long { font-size: .66em; }
-/* 成功接收：牌桌中央大張顯示收到的情報（改用 GPU translate3d 移動） */
-#fx .recv-big { position: absolute; left: 0; top: 0; transform: translate3d(var(--rx, 0px), var(--ry, 0px), 0) translate(-50%, -50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 20px 12px;
-  border-radius: 14px; background: rgba(8, 12, 10, .86); border: 2px solid #c9a65f; box-shadow: 0 12px 40px #000; pointer-events: none;
-  transition: transform .34s ease-in, opacity .34s ease-in; animation: rbIn .25s ease-out; }
-#fx .recv-big.red { border-color: #e0574b; } #fx .recv-big.blue { border-color: #5aa0e0; } #fx .recv-big.dual { border-color: #57e6a2; } #fx .recv-big.black { border-color: #9aa0a6; box-shadow: 0 0 0 3px #7a1d18, 0 12px 40px #000; }
+/* 成功接收：牌桌中央大張顯示收到的情報（外層以實體 translate3d 滑移，內層跑 rbIn 縮放，避免 CSS 變數在 Safari 瞬移） */
+#fx .recv-big { position: absolute; left: 0; top: 0; z-index: 40; pointer-events: none; will-change: transform, opacity;
+  transition: transform .34s ease-in, opacity .34s ease-in; }
+#fx .recv-big .rb-inner { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 20px 12px;
+  border-radius: 14px; background: rgba(8, 12, 10, .86); border: 2px solid #c9a65f; box-shadow: 0 12px 40px #000; animation: rbIn .25s ease-out; }
+#fx .recv-big.red .rb-inner { border-color: #e0574b; } #fx .recv-big.blue .rb-inner { border-color: #5aa0e0; } #fx .recv-big.dual .rb-inner { border-color: #57e6a2; } #fx .recv-big.black .rb-inner { border-color: #9aa0a6; box-shadow: 0 0 0 3px #7a1d18, 0 12px 40px #000; }
 #fx .recv-big .rb-cap { font-size: 1.2em; color: #f3e6c4; text-align: center; line-height: 1.4; white-space: nowrap; }
-#fx .recv-big.fly { transform: translate3d(var(--rx, 0px), var(--ry, 0px), 0) translate(-50%, -50%) scale(.18); opacity: 0; }
-@keyframes rbIn { from { transform: translate3d(var(--rx, 0px), var(--ry, 0px), 0) translate(-50%, -50%) scale(.7); } to { transform: translate3d(var(--rx, 0px), var(--ry, 0px), 0) translate(-50%, -50%) scale(1); } }
+@keyframes rbIn { from { transform: scale(.7); opacity: .25; } to { transform: scale(1); opacity: 1; } }
 html.mob #fx .recv-big .rb-cap { font-size: 1.3em; }
 /* 技能第一次發動的效果說明 */
 #toast .skilltext { margin: 8px auto 6px; max-width: 900px; text-align: left; font-size: .9em; line-height: 1.55; color: #f1e8cf; }
@@ -851,14 +851,14 @@ html.mob #skillfeed .fd-line:nth-last-child(n+3) { display: none; }   /* 手機�
 #modal .box.rolepick > .opts { display: none; }
 
 /* ---------- 出牌與技能慢慢來（2026-11-25；使用者：牌的特效要緩一點、技能慢慢結算） ---------- */
-#fx .flycard { position: absolute; left: 0; top: 0; z-index: 38; pointer-events: none; box-shadow: 0 10px 26px rgba(0, 0, 0, .75); }
+#fx .flycard { position: absolute; left: 0; top: 0; z-index: 38; pointer-events: none; will-change: transform, opacity; box-shadow: 0 10px 26px rgba(0, 0, 0, .75); }
 #fx .flyback { background: var(--fsa3) center / cover no-repeat, #2b2f33; border: 1px solid #8a7440; border-radius: 6px; }
-#fx .skpop { position: absolute; left: 0; top: 0; z-index: 39; pointer-events: none; white-space: nowrap;
+#fx .skpop { position: absolute; left: 0; top: 0; z-index: 39; pointer-events: none; will-change: transform, opacity; white-space: nowrap;
   padding: 4px 16px; border-radius: 8px; background: rgba(40, 26, 6, .88); border: 2px solid #ffd76a; box-shadow: 0 4px 14px rgba(0, 0, 0, .7), 0 0 14px rgba(255, 215, 106, .45);
   color: #ffe9a8; font: 900 28px/1.2 "Noto Serif TC", "Songti TC", serif; letter-spacing: 2px; text-shadow: 0 1px 3px #000; }
 html.mob #fx .skpop { font-size: 34px; }
 /* 連鎖結算：正在結算的那張發亮、其他變暗 */
-#played .card { transition: transform .35s, opacity .35s; }
+#played .card { transition: transform .35s, box-shadow .35s, filter .35s; }
 #played .card.rs-now { transform: translateY(-10px); box-shadow: 0 0 0 4px #ffd76a, 0 0 24px rgba(255, 215, 106, .85); }
 #played .card.rs-dim { filter: brightness(.5); }
 /* 被識破：慢慢變灰，「無效」由大縮小蓋上去 */
@@ -866,7 +866,7 @@ html.mob #fx .skpop { font-size: 34px; }
 .card.x-void::after { animation: voidin .5s ease-out both; }
 @keyframes voidin { from { transform: rotate(-14deg) scale(1.9); } to { transform: rotate(-14deg) scale(1); } }
 /* 傳遞中的情報在座位間移動慢一點（改走 GPU transform 合成，避免每幀重排） */
-#transit { left: 0; top: 0; transition: transform .65s ease, opacity .3s; }
+#transit { left: 0; top: 0; will-change: transform; transition: transform .65s ease, opacity .3s; }
 
 /* ---------- 電腦版版面縮小（2026-11-25；使用者：「UI 介面有點過大，尤其玩家欄，箭頭顯示較不明顯，沒有充足的發揮提醒特效空間」） ----------
    只改電腦版（手機版依 M1 的要求「按鈕與自己的玩家欄要大」維持）。
@@ -911,12 +911,7 @@ html:not(.mob) #me .me-note .mis-line .gbtn.gb-mis { width: 18px; height: 18px; 
 #deckinfo .bump2 { animation: diBump2 .7s ease; }
 @keyframes diBump { 0% { background: rgba(255, 215, 106, 0); } 30% { background: rgba(255, 215, 106, .45); } 100% { background: rgba(255, 215, 106, 0); } }
 @keyframes diBump2 { 0% { background: rgba(255, 215, 106, 0); } 30% { background: rgba(255, 215, 106, .45); } 100% { background: rgba(255, 215, 106, 0); } }
-@keyframes fsFly { from { transform: translate3d(var(--fx0), var(--fy0), 0) translate(-50%, -50%) scale(var(--fk0, 1)); } to { transform: translate3d(var(--fx1), var(--fy1), 0) translate(-50%, -50%) scale(var(--fk1, 1)); } }
-@keyframes fsFadeFly { from { transform: translate3d(var(--fx0), var(--fy0), 0) translate(-50%, -50%) scale(var(--fk0, 1)); opacity: 1; } to { transform: translate3d(var(--fx1), var(--fy1), 0) translate(-50%, -50%) scale(var(--fk1, 1)); opacity: 0; } }
-@keyframes fsFadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes fsFadeOut { from { opacity: 1; } to { opacity: 0; } }
-@keyframes fsSkPop { 0% { transform: translate3d(var(--fx0), var(--fy0), 0) translate(-50%, -50%); opacity: 1; } 70% { transform: translate3d(var(--fxm), var(--fym), 0) translate(-50%, -50%); opacity: 1; } 100% { transform: translate3d(var(--fx1), var(--fy1), 0) translate(-50%, -50%); opacity: 0; } }
-#fx .flymore { position: absolute; left: 0; top: 0; z-index: 39; transform: translate(-50%, -50%); padding: 2px 10px; border-radius: 12px; background: rgba(0, 0, 0, .75); color: #ffd76a; font-weight: 900; font-size: 20px; pointer-events: none; }
+#fx .flymore { position: absolute; left: 0; top: 0; z-index: 39; transform: translate(-50%, -50%); will-change: transform, opacity; padding: 2px 10px; border-radius: 12px; background: rgba(0, 0, 0, .75); color: #ffd76a; font-weight: 900; font-size: 20px; pointer-events: none; }
 #fx .pile-tag { position: absolute; z-index: 39; transform: translate(-50%, -50%); padding: 3px 12px; border-radius: 10px; background: rgba(0, 0, 0, .78); color: #e8dcb8; font-size: 15px; white-space: nowrap; pointer-events: none; animation: pileTag 1.8s ease forwards; }
 #fx .pile-tag.rm { color: #c9b8ff; }
 html.mob #fx .pile-tag { font-size: 20px; }

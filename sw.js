@@ -1,7 +1,7 @@
 // 風聲再臨 單機版 Service Worker：離線快取靜態資源，減少平板網路射頻喚醒與重載耗電
 'use strict';
 
-const CACHE_NAME = 'fengsheng-v0.3.34-r3';
+const CACHE_NAME = 'fengsheng-v0.3.34-r4';
 
 const APP_SHELL = [
   './',

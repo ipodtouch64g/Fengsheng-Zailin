@@ -453,6 +453,63 @@ class BrowserUIParityTests(unittest.TestCase):
             self.assertTrue(orig[key]["aboveLines"], f"Expected baseline #{key} above #lines")
             self.assertTrue(mod[key]["aboveLines"], f"Regression: #{key} must render above #lines (got {mod[key]})")
 
+    def test_07_smooth_concrete_gpu_animations(self):
+        ctx, page, errors, failed_http = self.new_tablet_page("index.html", seed=55)
+        try:
+            res = page.evaluate(r"""async () => {
+              // 1. Verify zero CSS custom-property var() inside @keyframes transform rules (WebKit drops GPU acceleration on var() keyframes)
+              const badKeyframes = [];
+              for (const sheet of Array.from(document.styleSheets)) {
+                let rules;
+                try { rules = Array.from(sheet.cssRules || []); } catch { continue; }
+                for (const r of rules) {
+                  if (r.type === CSSRule.KEYFRAMES_RULE) {
+                    const txt = r.cssText || '';
+                    if (/transform\s*:[^;]*var\(/.test(txt)) badKeyframes.push(r.name);
+                  }
+                }
+              }
+
+              // 2. Verify #fx .recv-big glides smoothly mid-flight (does NOT teleport to destination)
+              const g = new FS.Game({ players: 5, markers: true, roles: false, agents: false, humanSeat: 0, startSeat: 0 });
+              g.setup();
+              FS.Main.game = g;
+              FS.Main.show('game');
+              FS.UI.init(g, { humanSeat: 0 });
+              FS.UI.fx = 1;
+
+              const recvPromise = FS.UI.ev.receive({ seat: 2, card: FS.Cards[0], ctx: {} }, g);
+              await new Promise(r => setTimeout(r, 80));
+              const big = document.querySelector('#fx .recv-big');
+              const startRect = big.getBoundingClientRect();
+              const targetRect = FS.UI.frames[2].querySelector('.stats').getBoundingClientRect();
+
+              // Wait until 1.4s dwell finishes + ~160ms into the 340ms flight
+              await new Promise(r => setTimeout(r, 1480));
+              const midRect = big.getBoundingClientRect();
+              await recvPromise;
+
+              const startCx = startRect.left + startRect.width / 2;
+              const startCy = startRect.top + startRect.height / 2;
+              const midCx = midRect.left + midRect.width / 2;
+              const midCy = midRect.top + midRect.height / 2;
+              const tgtCx = targetRect.left + targetRect.width / 2;
+              const tgtCy = targetRect.top + targetRect.height / 2;
+              const totalDist = Math.hypot(tgtCx - startCx, tgtCy - startCy);
+              const movedDist = Math.hypot(midCx - startCx, midCy - startCy);
+              const remDist = Math.hypot(tgtCx - midCx, tgtCy - midCy);
+
+              return { badKeyframes, totalDist, movedDist, remDist };
+            }""")
+            self.assertEqual(res["badKeyframes"], [], f"CSS var() in @keyframes breaks Safari GPU compositing: {res['badKeyframes']}")
+            self.assertGreater(res["totalDist"], 50, "Expected non-trivial flight distance for recv-big")
+            self.assertGreater(res["movedDist"], 5, f"recv-big should be in motion mid-flight: {res}")
+            self.assertGreater(res["remDist"], 5, f"recv-big must glide smoothly instead of teleporting to target: {res}")
+            self.assertEqual(failed_http, [])
+            self.assertEqual(errors, [])
+        finally:
+            ctx.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

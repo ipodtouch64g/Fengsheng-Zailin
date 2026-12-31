@@ -179,16 +179,18 @@ var FS = globalThis.FS || (globalThis.FS = {});
     },
     receive: async function (d, g) {
       UI.clearPlayed(); UI.removeTransit();
-      // 收到的情報在牌桌中央大張顯示，再縮小飛進接收者的情報區（使用者 2026-11-23：接收時要看得到收了什麼）
-      var tb = center($('table')), big = el('div', 'recv-big ' + d.card.color);
-      big.appendChild(UI.cardEl(d.card, 'big'));
-      big.appendChild(el('div', 'rb-cap', '<b>' + esc(N(d.seat)) + '</b> 成功接收' + (d.ctx && d.ctx.why ? '（' + esc(d.ctx.why) + '）' : '') + '<br>' +
+      // 收到的情報在牌桌中央大張顯示，再縮小飛進接收者的情報區（實體 translate3d 合成，避免 CSS 變數在 Safari 瞬移）
+      var tb = center($('table')), big = el('div', 'recv-big ' + d.card.color), inner = el('div', 'rb-inner');
+      inner.appendChild(UI.cardEl(d.card, 'big'));
+      inner.appendChild(el('div', 'rb-cap', '<b>' + esc(N(d.seat)) + '</b> 成功接收' + (d.ctx && d.ctx.why ? '（' + esc(d.ctx.why) + '）' : '') + '<br>' +
         { red: '<span class="hl-r">紅色情報</span>', blue: '<span class="hl-b">藍色情報</span>', black: '<span class="hl-k">假情報</span>', dual: '<span class="hl-g">雙色情報</span>' }[d.card.color] + (d.card.lock ? '・加密' : '')));
-      big.style.setProperty('--rx', tb.x + 'px'); big.style.setProperty('--ry', tb.y + 'px');
+      big.appendChild(inner);
+      big.style.transform = 'translate3d(' + tb.x + 'px,' + tb.y + 'px,0) translate(-50%,-50%) scale(1)';
       $('fx').appendChild(big);
       await UI.d(1.4);
       var fr = UI.frames[d.seat], c = center((fr._e && fr._e.stats) || fr.querySelector('.stats'));
-      big.style.setProperty('--rx', c.x + 'px'); big.style.setProperty('--ry', c.y + 'px'); big.classList.add('fly');
+      big.style.transform = 'translate3d(' + c.x + 'px,' + c.y + 'px,0) translate(-50%,-50%) scale(.18)';
+      big.style.opacity = '0';
       await sleep(Math.round(360 * Math.max(0.05, UI.fx)));
       if (big.parentNode) big.parentNode.removeChild(big);
       UI.renderAll();
