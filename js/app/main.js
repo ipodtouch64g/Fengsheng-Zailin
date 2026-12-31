@@ -125,9 +125,47 @@ var FS = globalThis.FS || (globalThis.FS = {});
     $('game').classList.toggle('side-off', off);
     $('btn-side').textContent = off ? '◀ 側欄' : '側欄 ▶';
     $('btn-side').title = off ? '打開右側的情報紀錄' : '收起右側的情報紀錄';
-    UI.layoutSeats();
+    UI.layoutSeats(true);
     if (keep) lsSet(SIDEKEY, off ? '1' : '0');
+    if (!off) { var lg = $('log'); if (lg) lg.scrollTop = lg.scrollHeight; }
     if (UI.game) { UI.renderHand(); var t = UI.game.transit; if (t && t.card && t.holder != null) UI.refreshTransit(t.holder); }
+  }
+
+  // 教學與卡牌一覽模組（86 KB）採按需載入：一般對局不阻塞開機解析，離線單檔版則已預先內嵌
+  var tutLoadP = null;
+  function loadScriptSeq(urls) {
+    var p = Promise.resolve();
+    urls.forEach(function (src) {
+      p = p.then(function () {
+        return new Promise(function (resolve, reject) {
+          var sc = document.createElement('script');
+          sc.src = src;
+          sc.onload = resolve;
+          sc.onerror = function () { reject(new Error('無法載入模組：' + src)); };
+          document.body.appendChild(sc);
+        });
+      });
+    });
+    return p;
+  }
+  function ensureTut() {
+    if (S.Tut && !S.Tut._lazy) return Promise.resolve(S.Tut);
+    if (!tutLoadP) {
+      tutLoadP = loadScriptSeq(['js/data/tutorial-lessons.js?v=r5', 'js/ui/tutorial.js?v=r5'])
+        .then(function () { return S.Tut; })
+        .catch(function (err) { tutLoadP = null; Main.error(err); throw err; });
+    }
+    return tutLoadP;
+  }
+  if (!S.Tut) {
+    S.Tut = {
+      _lazy: true,
+      openList: function () { return ensureTut().then(function (T) { return T.openList(); }); },
+      start: function (id) { return ensureTut().then(function (T) { return T.start(id); }); },
+      menu: function () { return ensureTut().then(function (T) { return T.menu(); }); },
+      stop: function () { if (S.Tut && !S.Tut._lazy) S.Tut.stop(); },
+      onVis: function () {}
+    };
   }
 
   Main.start = function (over) {
@@ -252,9 +290,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
     // 第一次點擊：手機（可全螢幕的瀏覽器）進全螢幕並鎖橫向。背景音樂要進牌桌才播
     var first = function () { primeSfx(); if (V.mob && V.canFull && !V.standalone) V.goFull(); };
     document.addEventListener('pointerdown', first, { once: true });
-    V.onfit = function () { UI._fitGen = (UI._fitGen || 0) + 1; if (UI.game) { UI.layoutSeats(); UI.renderHand(); var t = UI.game.transit; if (t && t.card && t.holder != null) UI.refreshTransit(t.holder); } if (UI.fitSoon) UI.fitSoon(); };
+    V.onfit = function () { UI._fitGen = (UI._fitGen || 0) + 1; if (UI.game) { UI.layoutSeats(true); UI.renderHand(); var t = UI.game.transit; if (t && t.card && t.holder != null) UI.refreshTransit(t.holder); } if (UI.fitSoon) UI.fitSoon(); };
     V.fit();
   });
+  // PWA Service Worker：離線快取靜態資源，減少平板網路射頻喚醒與重載耗電
+  if (!S.SINGLE && typeof navigator !== 'undefined' && navigator.serviceWorker && typeof location !== 'undefined' &&
+      (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {});
+    });
+  }
   window.addEventListener('error', function (ev) { if (Main.game) Main.error(ev.error || ev.message); });
   window.addEventListener('unhandledrejection', function (ev) { if (Main.game) Main.error(ev.reason); });
 })(FS);

@@ -332,6 +332,193 @@ class BrowserUIParityTests(unittest.TestCase):
         self.assertGreater(orig_muts, 10)
         self.assertEqual(mod_muts, 0)
 
+    def test_05_hand_dom_reuse_lazy_tutorial_and_pwa(self):
+        ctx, page, errors, failed_http = self.new_tablet_page("index.html", seed=123)
+        try:
+            # 1. Tutorial bundle is lazy-loaded (not parsed eagerly on menu open)
+            lazy_before = page.evaluate("Boolean(window.FS && FS.Tut && FS.Tut._lazy)")
+            self.assertTrue(lazy_before, "Tutorial bundle should be lazy-loaded before first use")
+
+            # Clicking cardlist button lazy-loads tutorial-lessons.js + tutorial.js cleanly
+            page.locator("#btn-cards").click()
+            page.wait_for_selector("#cardlist:not(.hidden)")
+            lazy_after = page.evaluate("({ lazy: Boolean(FS.Tut._lazy), lessons: (FS.Tut.lessons || []).length })")
+            self.assertFalse(lazy_after["lazy"])
+            self.assertGreater(lazy_after["lessons"], 10)
+            page.locator("#cardlist .cl-close").click()
+
+            # 2. Hand DOM reuse + delegated click handler + dirty-checked layoutSeats + no Image retention
+            res = page.evaluate("""() => {
+              const g = new FS.Game({ players: 5, markers: true, roles: true, agents: true, humanSeat: 0, startSeat: 0 });
+              g.setup();
+              FS.Main.game = g;
+              FS.Main.show('game');
+              FS.UI.init(g, { humanSeat: 0 });
+              g.players[0].hand.push(g.deck.pop(), g.deck.pop(), g.deck.pop());
+
+              const clicked = [];
+              FS.UI.handState = { enabled: () => true, sel: [], click: c => clicked.push('s1:' + c.id) };
+              FS.UI.renderHand();
+              const firstNodes = Array.from(document.querySelectorAll('#hand .card'));
+              const firstId = g.players[0].hand[0].id;
+
+              // Update handState selection & click handler: DOM nodes must be reused (same object identity)
+              FS.UI.handState = { enabled: () => true, sel: [firstId], click: c => clicked.push('s2:' + c.id) };
+              FS.UI.renderHand();
+              const secondNodes = Array.from(document.querySelectorAll('#hand .card'));
+              const reusedAll = firstNodes.length === secondNodes.length && firstNodes.every((n, i) => n === secondNodes[i]);
+              const hasSel = secondNodes[0].classList.contains('sel');
+              secondNodes[0].click();
+
+              // layoutSeats without dirty flag must skip redundant work & not bump _layoutGen
+              const genBefore = FS.UI._layoutGen;
+              FS.UI.layoutSeats();
+              const genAfter = FS.UI._layoutGen;
+
+              return {
+                reusedAll,
+                hasSel,
+                clicked,
+                firstId,
+                layoutSkipped: genBefore === genAfter,
+                noPreloadRetention: FS.UI._preload === undefined,
+                staticRectCached: Boolean(FS.UI.frames[1]._staticRect)
+              };
+            }""")
+            self.assertTrue(res["reusedAll"], "Hand card DOM nodes must be reused across selection/state updates")
+            self.assertTrue(res["hasSel"], "Selected class must update on reused hand card")
+            self.assertEqual(res["clicked"], [f"s2:{res['firstId']}"], "Delegated click must invoke latest handState.click")
+            self.assertTrue(res["layoutSkipped"], "layoutSeats() must skip redundant work when not dirty")
+            self.assertTrue(res["noPreloadRetention"], "UI._preload strong Image array must not be retained")
+            self.assertTrue(res["staticRectCached"], "Stationary player frames must use cached static rects")
+
+            # 3. PWA manifest.json & Service Worker registration
+            pwa = page.evaluate("""async () => {
+              const mRes = await fetch('manifest.json');
+              const manifest = await mRes.json();
+              const reg = navigator.serviceWorker ? await navigator.serviceWorker.getRegistration() : null;
+              return { status: mRes.status, name: manifest.name, display: manifest.display, hasSw: Boolean(reg) };
+            }""")
+            self.assertEqual(pwa["status"], 200)
+            self.assertEqual(pwa["display"], "standalone")
+            self.assertTrue(pwa["hasSw"], "Service Worker sw.js should register on localhost")
+
+            self.assertEqual(failed_http, [], f"HTTP errors: {failed_http}")
+            self.assertEqual(errors, [], f"Console/page errors: {errors}")
+        finally:
+            ctx.close()
+
+    def test_06_stacking_order_lines_never_cover_prompt_played_or_frames(self):
+        def check_stacking(path_url):
+            ctx, page, errors, failed_http = self.new_tablet_page(path_url, seed=77)
+            try:
+                res = page.evaluate("""() => {
+                  const g = new FS.Game({ players: 5, markers: true, roles: true, agents: true, humanSeat: 0, startSeat: 0 });
+                  g.setup();
+                  FS.Main.game = g;
+                  FS.Main.show('game');
+                  FS.UI.init(g, { humanSeat: 0 });
+
+                  // Reproduce arrows crossing over #toast, #played, and #prompt
+                  FS.UI.addPlayedCards([FS.Cards[0]], '灰狼 → 你', false);
+                  FS.UI.prompt('試探：依身分棄一張手牌。請選 1 張手牌棄掉（已選 0 張）', true);
+                  const toast = document.getElementById('toast');
+                  toast.innerHTML = '<div class="tl">秘密下達　灰狼 對 黑貓 喊「日落」</div><div class="sub">黑貓 必須照暗號傳出情報</div>';
+                  toast.classList.remove('hidden');
+                  FS.UI.drawLine('test1', 2, 0, '試探', '#e9f1ff');
+                  FS.UI.drawLine('test2', 2, 3, '秘密下達', '#9fb0ba');
+
+                  // Enable pointer-events on #lines so elementsFromPoint reflects true paint stacking order
+                  const lines = document.getElementById('lines');
+                  lines.style.pointerEvents = 'auto';
+                  lines.querySelectorAll('*').forEach(n => n.style.pointerEvents = 'auto');
+
+                  const tableContain = getComputedStyle(document.getElementById('table')).contain;
+                  const topAt = (el) => {
+                    const r = el.getBoundingClientRect();
+                    const stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                    const linesIdx = stack.findIndex(n => n.id === 'lines' || (n.closest && n.closest('#lines')));
+                    const elIdx = stack.findIndex(n => n === el || el.contains(n));
+                    return { elIdx, linesIdx, aboveLines: elIdx !== -1 && linesIdx !== -1 && elIdx < linesIdx };
+                  };
+                  return {
+                    tableContain,
+                    toast: topAt(toast),
+                    prompt: topAt(document.getElementById('prompt')),
+                    played: topAt(document.getElementById('played')),
+                    frame2: topAt(FS.UI.frames[2]),
+                  };
+                }""")
+                self.assertEqual(failed_http, [], f"HTTP errors in {path_url}: {failed_http}")
+                self.assertEqual(errors, [], f"Console errors in {path_url}: {errors}")
+                return res
+            finally:
+                ctx.close()
+
+        orig = check_stacking("__baseline.html")
+        mod = check_stacking("index.html")
+        self.assertEqual(mod["tableContain"], "none", f"#table must have contain: none (got {mod['tableContain']})")
+        for key in ("toast", "prompt", "played", "frame2"):
+            self.assertTrue(orig[key]["aboveLines"], f"Expected baseline #{key} strictly above #lines (got {orig[key]})")
+            self.assertTrue(mod[key]["aboveLines"], f"Regression: #{key} must render strictly above #lines (got {mod[key]})")
+
+    def test_07_smooth_concrete_gpu_animations(self):
+        ctx, page, errors, failed_http = self.new_tablet_page("index.html", seed=55)
+        try:
+            res = page.evaluate(r"""async () => {
+              // 1. Verify zero CSS custom-property var() inside @keyframes transform rules (WebKit drops GPU acceleration on var() keyframes)
+              const badKeyframes = [];
+              for (const sheet of Array.from(document.styleSheets)) {
+                let rules;
+                try { rules = Array.from(sheet.cssRules || []); } catch { continue; }
+                for (const r of rules) {
+                  if (r.type === CSSRule.KEYFRAMES_RULE) {
+                    const txt = r.cssText || '';
+                    if (/transform\s*:[^;]*var\(/.test(txt)) badKeyframes.push(r.name);
+                  }
+                }
+              }
+
+              // 2. Verify #fx .recv-big glides smoothly mid-flight (does NOT teleport to destination)
+              const g = new FS.Game({ players: 5, markers: true, roles: false, agents: false, humanSeat: 0, startSeat: 0 });
+              g.setup();
+              FS.Main.game = g;
+              FS.Main.show('game');
+              FS.UI.init(g, { humanSeat: 0 });
+              FS.UI.fx = 1;
+
+              const recvPromise = FS.UI.ev.receive({ seat: 2, card: FS.Cards[0], ctx: {} }, g);
+              await new Promise(r => setTimeout(r, 80));
+              const big = document.querySelector('#fx .recv-big');
+              const startRect = big.getBoundingClientRect();
+              const targetRect = FS.UI.frames[2].querySelector('.stats').getBoundingClientRect();
+
+              // Wait until 1.4s dwell finishes + ~160ms into the 340ms flight
+              await new Promise(r => setTimeout(r, 1480));
+              const midRect = big.getBoundingClientRect();
+              await recvPromise;
+
+              const startCx = startRect.left + startRect.width / 2;
+              const startCy = startRect.top + startRect.height / 2;
+              const midCx = midRect.left + midRect.width / 2;
+              const midCy = midRect.top + midRect.height / 2;
+              const tgtCx = targetRect.left + targetRect.width / 2;
+              const tgtCy = targetRect.top + targetRect.height / 2;
+              const totalDist = Math.hypot(tgtCx - startCx, tgtCy - startCy);
+              const movedDist = Math.hypot(midCx - startCx, midCy - startCy);
+              const remDist = Math.hypot(tgtCx - midCx, tgtCy - midCy);
+
+              return { badKeyframes, totalDist, movedDist, remDist };
+            }""")
+            self.assertEqual(res["badKeyframes"], [], f"CSS var() in @keyframes breaks Safari GPU compositing: {res['badKeyframes']}")
+            self.assertGreater(res["totalDist"], 50, "Expected non-trivial flight distance for recv-big")
+            self.assertGreater(res["movedDist"], 5, f"recv-big should be in motion mid-flight: {res}")
+            self.assertGreater(res["remDist"], 5, f"recv-big must glide smoothly instead of teleporting to target: {res}")
+            self.assertEqual(failed_http, [])
+            self.assertEqual(errors, [])
+        finally:
+            ctx.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -340,7 +340,8 @@ html.mob #dirpick .dp-center { gap: 5px; padding: 6px 18px; }
 }
 
 /* ---------- 平板效能與省電優化（Containment、切背景暫停動畫） ---------- */
-#table, #side, #log, #handwrap, #played { contain: layout style; }
+/* 注意：#table 與 #handwrap 絕不可加任何 contain，避免建立 stacking context 導致 #lines (z:3) 蓋到 #toast/#played/#prompt */
+#side, #log, #played, #seats .pf, #me .pf { contain: layout style; }
 html.bg-paused *, html.bg-paused *::before, html.bg-paused *::after {
   animation-play-state: paused !important;
   transition: none !important;

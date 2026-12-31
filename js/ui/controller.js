@@ -179,16 +179,18 @@ var FS = globalThis.FS || (globalThis.FS = {});
     },
     receive: async function (d, g) {
       UI.clearPlayed(); UI.removeTransit();
-      // 收到的情報在牌桌中央大張顯示，再縮小飛進接收者的情報區（使用者 2026-11-23：接收時要看得到收了什麼）
-      var tb = center($('table')), big = el('div', 'recv-big ' + d.card.color);
-      big.appendChild(UI.cardEl(d.card, 'big'));
-      big.appendChild(el('div', 'rb-cap', '<b>' + esc(N(d.seat)) + '</b> 成功接收' + (d.ctx && d.ctx.why ? '（' + esc(d.ctx.why) + '）' : '') + '<br>' +
+      // 收到的情報在牌桌中央大張顯示，再縮小飛進接收者的情報區（實體 translate3d 合成，避免 CSS 變數在 Safari 瞬移）
+      var tb = center($('table')), big = el('div', 'recv-big ' + d.card.color), inner = el('div', 'rb-inner');
+      inner.appendChild(UI.cardEl(d.card, 'big'));
+      inner.appendChild(el('div', 'rb-cap', '<b>' + esc(N(d.seat)) + '</b> 成功接收' + (d.ctx && d.ctx.why ? '（' + esc(d.ctx.why) + '）' : '') + '<br>' +
         { red: '<span class="hl-r">紅色情報</span>', blue: '<span class="hl-b">藍色情報</span>', black: '<span class="hl-k">假情報</span>', dual: '<span class="hl-g">雙色情報</span>' }[d.card.color] + (d.card.lock ? '・加密' : '')));
-      big.style.left = tb.x + 'px'; big.style.top = tb.y + 'px';
+      big.appendChild(inner);
+      big.style.transform = 'translate3d(' + tb.x + 'px,' + tb.y + 'px,0) translate(-50%,-50%) scale(1)';
       $('fx').appendChild(big);
       await UI.d(1.4);
-      var c = center(UI.frames[d.seat].querySelector('.stats'));
-      big.style.left = c.x + 'px'; big.style.top = c.y + 'px'; big.classList.add('fly');
+      var fr = UI.frames[d.seat], c = center((fr._e && fr._e.stats) || fr.querySelector('.stats'));
+      big.style.transform = 'translate3d(' + c.x + 'px,' + c.y + 'px,0) translate(-50%,-50%) scale(.18)';
+      big.style.opacity = '0';
       await sleep(Math.round(360 * Math.max(0.05, UI.fx)));
       if (big.parentNode) big.parentNode.removeChild(big);
       UI.renderAll();
@@ -211,7 +213,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
       UI.renderAll(); await UI.slow(0.2);
     },
     roles: async function (d, g) {
-      UI.renderAll(); UI.layoutSeats();
+      UI.renderAll(); UI.layoutSeats(true);
+      if (UI.preloadMatchArt) UI.preloadMatchArt(g);
       var p = g.players[UI.me], r = p.role && S.RoleById[p.role];
       var cover = g.players.filter(function (q) { return q.seat !== UI.me && !q.rolePublic; }).map(function (q) { return q.name; });
       if (r) await UI.toast('<span class="tl">角色就位</span>　你的角色是 <b>' + r.name + '</b>' + (p.hidden ? '（面朝下：其他人看不到）' : '') +
@@ -826,7 +829,13 @@ var FS = globalThis.FS || (globalThis.FS = {});
   UI.init = function (g, o) {
     UI.fitWatch();
     UI.game = g; UI.me = o.humanSeat; UI.guess = {}; UI.coverSeen = false; UI.pending = null; UI.handState = null; UI.tgt = UI.tgtIntel = null;
-    $('hand')._handKey = ''; $('hand')._handSt = null;
+    var cm = UI._cardMap = {};
+    var regCards = function (arr) { if (arr) for (var ci = 0; ci < arr.length; ci++) if (arr[ci]) cm[arr[ci].id] = arr[ci]; };
+    regCards(g.deck); regCards(g.discard); regCards(g.removed);
+    g.players.forEach(function (pl) { regCards(pl.hand); regCards(pl.intel); });
+    if (g.transit && g.transit.card) cm[g.transit.card.id] = g.transit.card;
+    var hEl = $('hand');
+    hEl.innerHTML = ''; hEl._nodes = null; hEl._idSig = ''; hEl._gapGen = -1; hEl._gapN = 0; hEl._handKey = ''; hEl._handSt = null;
     delete $('deckinfo').dataset.k; delete $('phases').dataset.k; delete $('prompt').dataset.k;
     UI._layoutGen = (UI._layoutGen || 0) + 1; UI._fitGen = (UI._fitGen || 0) + 1;
     $('log').innerHTML = ''; $('modal').classList.add('hidden'); $('modal').innerHTML = ''; $('toast').classList.add('hidden'); $('toast').classList.remove('wait');
@@ -838,7 +847,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
     $('dirpick').className = 'hidden'; $('dirpick').innerHTML = ''; UI.closeNote();
     $('fx').innerHTML = ''; UI.clearPlayed(); UI.clearPath(); UI.buttons([]); UI.prompt('');
     UI.feedEl().innerHTML = '';
-    UI.buildFrames(); UI.renderAll(); UI.layoutSeats();   // 內容填好後再排一次，高度才準
+    UI.buildFrames(); UI.renderAll(); UI.layoutSeats(true);   // 內容填好後再排一次，高度才準
+    if (UI.preloadMatchArt) UI.preloadMatchArt(g);
     g.on(UI.onEvent);
   };
   UI.controller = { ask: function (g, p, req) { return UI.ask(g, p, req); } };
