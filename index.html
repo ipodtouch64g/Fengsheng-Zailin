@@ -105,7 +105,7 @@ input[type=range] { width: 230px; height: 30px; accent-color: #d24a3b; }
 .st { flex: 1; height: var(--stat-h); display: flex; align-items: center; justify-content: center; font-weight: 800; border-radius: 5px; font-size: 1.2em; border: 1px solid rgba(255, 255, 255, .25); text-shadow: 0 1px 2px #000; }
 .st.hand { background: #1d2931; border-color: #5a7482; }
 .st.r { background: #a3241c; } .st.b { background: #1e56b3; } .st.k { background: #454a50; }
-.st.warn { animation: warn 1s infinite; }
+.st.warn { border-color: #ff6e62 !important; box-shadow: 0 0 0 2px rgba(255, 90, 76, .88), 0 0 8px rgba(255, 90, 76, .55); animation: warn .9s ease-in-out 3; }
 .st.guess { background: #2a2f33; color: #e9d7a3; border-color: #9a8347; cursor: pointer; font-size: 1.05em; }
 .st.guess.jun { background: #1e56b3; color: #fff; } .st.guess.qian { background: #a3241c; color: #fff; }
 .st.guess.sure { box-shadow: inset 0 0 0 2px var(--gold); }
@@ -114,13 +114,13 @@ input[type=range] { width: 230px; height: 30px; accent-color: #d24a3b; }
 .chip.red { background: var(--red); } .chip.blue { background: var(--blue); } .chip.black { background: var(--gray); }
 .chip.dual { background: linear-gradient(90deg, var(--red) 50%, var(--blue) 50%); }
 .chip.lock::after { content: ''; position: absolute; left: 50%; top: 50%; width: 46%; height: 36%; margin: -8% 0 0 -23%; background: #f3e3b1; border-radius: 2px; box-shadow: 0 -5px 0 -2px #f3e3b1; }
-.chip.pickable { outline: 3px solid #57e6a2; cursor: pointer; animation: pulse 1s infinite; z-index: 3; }
+.chip.pickable { outline: 3px solid #57e6a2; box-shadow: 0 0 8px rgba(87, 230, 162, .7); cursor: pointer; animation: pulse .85s ease-in-out 2; z-index: 3; }
 .chip.new { animation: chipin .7s; }
 .pf.turn .av { border-color: #f4ca5d; box-shadow: 0 0 16px 2px rgba(244, 202, 93, .75); }
 .pf.holder .av { border-color: #8ff0ff; box-shadow: 0 0 14px 2px rgba(120, 230, 255, .7); }
 .pf.dead .av, .pf.dead .stats, .pf.dead .chips { filter: grayscale(1) brightness(.55); }
 .pf.dead .av::after { content: '死亡'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.9em; font-weight: 900; color: #ff5a4c; text-shadow: 0 0 6px #000, 0 0 6px #000; transform: rotate(-12deg); }
-.pf.pickable .av { outline: 4px solid #57e6a2; cursor: pointer; animation: pulse 1s infinite; }
+.pf.pickable .av { outline: 4px solid #57e6a2; box-shadow: 0 0 12px rgba(87, 230, 162, .7); cursor: pointer; animation: pulse .85s ease-in-out 2; }
 .pf.winner .av { border-color: #ffe27a; box-shadow: 0 0 22px 4px rgba(255, 226, 122, .9); }
 /* 自己的玩家欄（在下方） */
 #me { width: var(--me-w); flex: 0 0 auto; position: relative; }
@@ -185,10 +185,10 @@ input[type=range] { width: 230px; height: 30px; accent-color: #d24a3b; }
 #toast .row { display: flex; gap: 18px; align-items: center; text-align: left; }
 #lines { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20; overflow: visible; }
 #fx { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 30; }
-#transit { position: absolute; z-index: 31; transition: left .42s ease, top .42s ease, opacity .3s, transform .3s; transform: translate(-50%, -50%); pointer-events: auto; }
+#transit { position: absolute; left: 0; top: 0; z-index: 31; transition: transform .42s ease, opacity .3s; transform: translate(-50%, -50%); pointer-events: auto; }
 #transit .tcap { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 3px; white-space: nowrap; font-size: .82em; background: rgba(0, 0, 0, .75); padding: 1px 8px; border-radius: 7px; }
-.fly { position: absolute; z-index: 35; transition: left .45s ease, top .45s ease, opacity .35s, transform .45s; transform: translate(-50%, -50%); pointer-events: none; }
-.blocker { position: absolute; z-index: 36; width: 74px; height: 74px; border-radius: 10px; border: 3px solid #ffd76a; background: var(--fsa4) center / cover; box-shadow: 0 0 16px #000; transition: left .4s ease, top .4s ease; transform: translate(-50%, -50%); display: flex; align-items: flex-end; justify-content: center; font-weight: 900; font-size: 20px; color: #ffd76a; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+.fly { position: absolute; z-index: 35; transition: opacity .35s, transform .45s ease; transform: translate(-50%, -50%); pointer-events: none; }
+.blocker { position: absolute; z-index: 36; width: 74px; height: 74px; border-radius: 10px; border: 3px solid #ffd76a; background: var(--fsa4) center / cover; box-shadow: 0 0 16px #000; transition: transform .4s ease; transform: translate(-50%, -50%); display: flex; align-items: flex-end; justify-content: center; font-weight: 900; font-size: 20px; color: #ffd76a; text-shadow: 0 0 4px #000, 0 0 4px #000; }
 
 /* ---------- 說明框、對話框 ---------- */
 #tip { position: absolute; z-index: 300; width: 600px; display: flex; gap: 16px; padding: 14px; background: rgba(7, 9, 11, .97); border: 1px solid #a68b47; border-radius: 12px; box-shadow: 0 10px 40px #000; pointer-events: none; font-size: 18px; line-height: 1.5; }
@@ -221,15 +221,15 @@ html.mob #tip { font-size: 21px; width: 720px; }
 .box.rules { width: 78%; font-size: 1em; }
 .hl-r { color: #ff9a90; font-weight: 800; } .hl-b { color: #9cc4ff; font-weight: 800; } .hl-k { color: #c2c6cc; font-weight: 800; } .hl-g { color: #ffd76a; font-weight: 800; }
 
-@keyframes pulse { 0%, 100% { outline-color: #57e6a2; } 50% { outline-color: rgba(87, 230, 162, .25); } }
-@keyframes warn { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 90, 76, 0); } 50% { box-shadow: 0 0 10px 3px rgba(255, 90, 76, .9); } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .72; } }
+@keyframes warn { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 @keyframes pop { from { transform: scale(.85); opacity: .4; } to { transform: scale(1); opacity: 1; } }
 @keyframes popx { from { transform: translateX(-50%) scale(.85); opacity: .4; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
 @keyframes popc { from { transform: translate(-50%, -50%) scale(.88); opacity: .4; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
-@keyframes floatup { 0% { opacity: 0; margin-top: 10px; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; margin-top: -46px; } }
+@keyframes floatup { 0% { opacity: 0; transform: translate3d(-50%, calc(-50% + 10px), 0); } 15% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; transform: translate3d(-50%, calc(-50% - 46px), 0); } }
 @keyframes fadeout { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes cardin { from { transform: translateY(-40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-@keyframes chipin { 0% { transform: scale(2.4); filter: brightness(2); } 100% { transform: scale(1); filter: none; } }
+@keyframes chipin { 0% { transform: scale(1.9); opacity: .35; } 100% { transform: scale(1); opacity: 1; } }
 #toast.hidden, #prompt.hidden { display: none; }
 
 /* ---------- 外觀：暗色底＋金色細框（參考使用者提供的示意圖；玩家框維持大頭像） ---------- */
@@ -336,15 +336,15 @@ html.mob .clue { font-size: .68em; }
 .ib-name { font-size: 2.4em; font-weight: 900; letter-spacing: 6px; text-shadow: 0 3px 8px #000; }
 .ib-win { position: relative; font-size: 1.75em; font-weight: 900; letter-spacing: 2px; text-align: center; text-shadow: 0 2px 6px #000, 0 0 18px rgba(0, 0, 0, .8); animation: ibup .5s .95s both; }
 .ib-sub { position: relative; color: #c3ccd2; font-size: 1em; text-align: center; animation: ibup .5s 1.15s both; }
-.ib-hint { position: relative; color: #e9d7a3; font-size: .9em; margin-top: 6px; animation: ibblink 1.6s 1.7s infinite both; }
+.ib-hint { position: relative; color: #e9d7a3; font-size: .9em; margin-top: 6px; animation: ibblink 1.6s 1.7s 4 both; }
 .ib-bar { position: relative; width: 420px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, .15); animation: ibup .4s 1.2s both; }
-.ib-bar i { display: block; height: 100%; background: var(--ibs); animation: ibbar 6.5s linear both; }
-@keyframes ibin { 0% { transform: scale(1.75); opacity: 0; filter: blur(14px); } 55% { opacity: 1; filter: blur(0); } 100% { transform: scale(1); opacity: 1; filter: none; } }
+.ib-bar i { display: block; width: 100%; height: 100%; background: var(--ibs); transform-origin: left center; animation: ibbar 6.5s linear both; }
+@keyframes ibin { 0% { transform: scale(1.38); opacity: 0; } 55% { opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes ibshine { from { background-position: 160% 0; } to { background-position: -60% 0; } }
 @keyframes ibflash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.35); } 30% { opacity: 1; } 100% { opacity: .4; transform: translate(-50%, -50%) scale(1.1); } }
 @keyframes ibup { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes ibblink { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
-@keyframes ibbar { from { width: 100%; } to { width: 0; } }
+@keyframes ibbar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes ibfade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ibout { to { opacity: 0; transform: scale(1.04); } }
 #me .idb { cursor: pointer; }
@@ -415,7 +415,7 @@ html.mob .card.mid { --card-w: 96px; --card-h: 133px; }
 .dp-arc { cursor: pointer; }
 .dp-arc .dp-shadow { fill: none; stroke: #000; stroke-width: 28; stroke-linecap: round; opacity: .55; }
 .dp-arc .dp-line { fill: none; stroke-width: 16; stroke-linecap: round; opacity: .92; transition: stroke-width .15s; }
-.dp-arc .dp-flow { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-dasharray: 18 34; opacity: .8; animation: dpflow .9s linear infinite; }
+.dp-arc .dp-flow { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-dasharray: 18 34; opacity: .8; animation: dpflow 1.1s linear 4; }
 .dp-arc .dp-head { stroke: #000; stroke-width: 3; }
 .dp-arc .dp-hit { fill: none; stroke: rgba(0, 0, 0, 0); stroke-width: 80; pointer-events: stroke; }
 .dp-arc.ccw .dp-line { stroke: #4cc9ff; } .dp-arc.ccw .dp-head { fill: #4cc9ff; }
@@ -474,12 +474,12 @@ html.mob #btns .btn-opt input { width: 30px; height: 30px; }
 #me { --mh: calc(var(--dash-h) - 20px); }
 #me .pf.mine { position: relative; left: 0; top: 0; width: 100%; height: 100%; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; font-size: calc(var(--mh) * .062); }
 #me .pf.mine > * { position: absolute; }
-#me .me-art { inset: 0; background: var(--fsa5) center / 100% 100% no-repeat; transition: filter .2s; }
+#me .me-art { inset: 0; background: var(--fsa5) center / 100% 100% no-repeat; }
 #me .pf.mine.turn { box-shadow: none; border: 0; }
-#me .pf.mine.turn .me-art { filter: drop-shadow(0 0 6px rgba(255, 210, 110, .95)) drop-shadow(0 0 14px rgba(255, 190, 80, .6)); }
-#me .pf.mine.holder .me-art { filter: drop-shadow(0 0 8px rgba(120, 230, 255, .95)); }
+#me .pf.mine.turn .me-art { filter: drop-shadow(0 0 6px rgba(255, 205, 80, .9)); }
+#me .pf.mine.holder .me-art { filter: drop-shadow(0 0 7px rgba(120, 230, 255, .9)); }
 #me .pf.mine.pickable { outline: 0; animation: none; }
-#me .pf.mine.pickable .me-art { filter: drop-shadow(0 0 8px #57e6a2) drop-shadow(0 0 14px #57e6a2); cursor: pointer; }
+#me .pf.mine.pickable .me-art { filter: drop-shadow(0 0 8px #57e6a2); cursor: pointer; }
 #me .me-flag { left: 21.53%; top: 12.85%; width: 8.25%; height: 19.88%; cursor: pointer; }
 #me .me-flag img { width: 100%; height: 100%; display: block; }
 #me .pf.mine .av { left: 7.66%; top: 20.36%; width: 19.98%; height: 43.39%; border: 0; border-radius: 0; background: none; clip-path: polygon(9% 0, 100% 0, 100% 91%, 91% 100%, 0 100%, 0 9%); }
@@ -501,7 +501,7 @@ html.mob #btns .btn-opt input { width: 30px; height: 30px; }
 #me .me-dual { left: 51.91%; top: 32.73%; width: 9.45%; height: 11.39%; display: flex; align-items: center; justify-content: center; gap: .3em; font-weight: 900; font-size: 1.2em; color: #f3d9ff; text-shadow: 0 1px 3px #000; }
 #me .me-dual .chip { width: 1.1em; height: 1.1em; }
 #me .me-note { left: 36.48%; top: 50.91%; width: 40.67%; height: 15.76%; display: flex; flex-direction: column; justify-content: center; gap: .25em; font-size: 1.05em; line-height: 1.25; color: #dfe4e8; white-space: nowrap; overflow: hidden; }
-#me .me-note .warnline { color: #ff8478; font-weight: 800; animation: warn 1s infinite; border-radius: 4px; }
+#me .me-note .warnline { color: #ff8478; font-weight: 800; text-shadow: 0 0 6px rgba(255, 70, 56, .65); animation: warn .9s ease-in-out 3; border-radius: 4px; }
 #me .me-slots { inset: 0; margin: 0; display: block; pointer-events: none; }
 #me .me-slots .ms { position: absolute; top: 74.55%; width: 3.47%; height: 7.03%; display: flex; align-items: center; justify-content: center; pointer-events: auto; }
 #me .me-slots .ms .chip { position: absolute; inset: 12%; width: auto; height: auto; border-radius: 3px; }
@@ -742,9 +742,9 @@ html.mob .gbtn.gb-mis { width: 32px; height: 32px; font-size: 20px; }
 .pf.turn .turnring { display: block; animation: none !important; transition: none !important; }
 #game #seats .pf.turn { box-shadow: inset 0 0 0 2px #0b1512, inset 0 0 0 3px #a78e642e, 0 6px 15px #040c09b3; }
 html.mob .pf .turnring { inset: -7px; border-width: 5px; border-radius: 10px; }
-/* 自己的玩家欄是整張素材圖：用幾層很窄的金色陰影描出一圈濃金邊 */
-#me .pf.mine.turn .me-art { filter: drop-shadow(0 0 1px #ffd21e) drop-shadow(0 0 1px #ffd21e) drop-shadow(0 0 1.5px #ffc400) drop-shadow(0 0 7px rgba(255, 190, 0, .85)); }
-#me .pf.mine.turn.holder .me-art { filter: drop-shadow(0 0 1px #ffd21e) drop-shadow(0 0 1px #ffd21e) drop-shadow(0 0 1.5px #ffc400) drop-shadow(0 0 9px rgba(120, 230, 255, .95)); }
+/* 自己的玩家欄是整張素材圖：單層金色陰影描邊，避免四層模糊通道造成平板 GPU 耗電 */
+#me .pf.mine.turn .me-art { filter: drop-shadow(0 0 5px rgba(255, 200, 30, .95)); }
+#me .pf.mine.turn.holder .me-art { filter: drop-shadow(0 0 7px rgba(120, 230, 255, .95)); }
 /* 下方流程列左邊寫出是誰的回合 */
 #phases .pb-label.who { letter-spacing: 1px; color: #f3e3b6; }
 #phases .pb-label.who b { color: #ffd21e; margin-right: 3px; font-weight: 900; }
@@ -859,7 +859,7 @@ html.mob #cardlist .cl-btns .btn { --btn-h: 66px; height: 66px; min-width: 160px
 html.mob #skillfeed .fd-line { font-size: 26px; padding: 3px 14px 3px 10px; }
 /* 發動技能的人：框邊亮一下（取代飄字） */
 #seats .pf.skfx { box-shadow: inset 0 0 0 2px #0b1512, 0 0 0 2px #d8bd77, 0 0 14px rgba(216, 189, 119, .55); }
-#me .pf.mine.skfx .me-art { filter: drop-shadow(0 0 2px #d8bd77) drop-shadow(0 0 8px rgba(216, 189, 119, .7)); }
+#me .pf.mine.skfx .me-art { filter: drop-shadow(0 0 6px rgba(216, 189, 119, .85)); }
 /* 有人出牌／被指定時，那個框的線索文字先收起來，不和「出牌／目標」疊在一起 */
 .pf.cu-from .pclues, .pf.cu-to .pclues { visibility: hidden; }
 html.mob #skillfeed .fd-line:nth-last-child(n+3) { display: none; }   /* 手機版中央空間小：只留最新兩行 */
@@ -868,22 +868,22 @@ html.mob #skillfeed .fd-line:nth-last-child(n+3) { display: none; }   /* 手機�
 #modal .box.rolepick > .opts { display: none; }
 
 /* ---------- 出牌與技能慢慢來（2026-11-25；使用者：牌的特效要緩一點、技能慢慢結算） ---------- */
-#fx .flycard { position: absolute; z-index: 38; pointer-events: none; box-shadow: 0 10px 26px rgba(0, 0, 0, .75); }
+#fx .flycard { position: absolute; left: 0; top: 0; z-index: 38; pointer-events: none; box-shadow: 0 10px 26px rgba(0, 0, 0, .75); }
 #fx .flyback { background: var(--fsa3) center / cover no-repeat, #2b2f33; border: 1px solid #8a7440; border-radius: 6px; }
-#fx .skpop { position: absolute; z-index: 39; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
+#fx .skpop { position: absolute; left: 0; top: 0; z-index: 39; pointer-events: none; white-space: nowrap;
   padding: 4px 16px; border-radius: 8px; background: rgba(40, 26, 6, .88); border: 2px solid #ffd76a; box-shadow: 0 4px 14px rgba(0, 0, 0, .7), 0 0 14px rgba(255, 215, 106, .45);
   color: #ffe9a8; font: 900 28px/1.2 "Noto Serif TC", "Songti TC", serif; letter-spacing: 2px; text-shadow: 0 1px 3px #000; }
 html.mob #fx .skpop { font-size: 34px; }
 /* 連鎖結算：正在結算的那張發亮、其他變暗 */
-#played .card { transition: transform .35s, box-shadow .35s, filter .35s; }
+#played .card { transition: transform .35s, opacity .35s; }
 #played .card.rs-now { transform: translateY(-10px); box-shadow: 0 0 0 4px #ffd76a, 0 0 24px rgba(255, 215, 106, .85); }
 #played .card.rs-dim { filter: brightness(.5); }
 /* 被識破：慢慢變灰，「無效」由大縮小蓋上去 */
 #played .card.x-void { filter: grayscale(1) brightness(.75); transition: filter .6s; }
 .card.x-void::after { animation: voidin .5s ease-out both; }
 @keyframes voidin { from { transform: rotate(-14deg) scale(1.9); } to { transform: rotate(-14deg) scale(1); } }
-/* 傳遞中的情報在座位間移動慢一點 */
-#transit { transition: left .65s ease, top .65s ease, opacity .3s, transform .3s; }
+/* 傳遞中的情報在座位間移動慢一點（改走 GPU transform 合成，避免每幀重排） */
+#transit { left: 0; top: 0; transition: transform .65s ease, opacity .3s; }
 
 /* ---------- 電腦版版面縮小（2026-11-25；使用者：「UI 介面有點過大，尤其玩家欄，箭頭顯示較不明顯，沒有充足的發揮提醒特效空間」） ----------
    只改電腦版（手機版依 M1 的要求「按鈕與自己的玩家欄要大」維持）。
@@ -926,7 +926,7 @@ html:not(.mob) #me .me-note .mis-line .gbtn.gb-mis { width: 18px; height: 18px; 
 #deckinfo .di-deck small { font-size: .8em; color: #ffb4a8; margin-left: 2px; }
 #deckinfo .bump { animation: diBump .7s ease; }
 @keyframes diBump { 0% { background: rgba(255, 215, 106, 0); } 30% { background: rgba(255, 215, 106, .45); } 100% { background: rgba(255, 215, 106, 0); } }
-#fx .flymore { position: absolute; z-index: 39; transform: translate(-50%, -50%); padding: 2px 10px; border-radius: 12px; background: rgba(0, 0, 0, .75); color: #ffd76a; font-weight: 900; font-size: 20px; pointer-events: none; }
+#fx .flymore { position: absolute; left: 0; top: 0; z-index: 39; transform: translate(-50%, -50%); padding: 2px 10px; border-radius: 12px; background: rgba(0, 0, 0, .75); color: #ffd76a; font-weight: 900; font-size: 20px; pointer-events: none; }
 #fx .pile-tag { position: absolute; z-index: 39; transform: translate(-50%, -50%); padding: 3px 12px; border-radius: 10px; background: rgba(0, 0, 0, .78); color: #e8dcb8; font-size: 15px; white-space: nowrap; pointer-events: none; animation: pileTag 1.8s ease forwards; }
 #fx .pile-tag.rm { color: #c9b8ff; }
 html.mob #fx .pile-tag { font-size: 20px; }
@@ -2207,6 +2207,13 @@ html.mob #dirpick .dp-center { gap: 5px; padding: 6px 18px; }
   outline-offset: 3px;
 }
 
+/* ---------- 平板效能與省電優化（Containment、切背景暫停動畫） ---------- */
+#table, #side, #log, #handwrap, #played { contain: layout style; }
+html.bg-paused *, html.bg-paused *::before, html.bg-paused *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
 </style>
 <script>
 /* 畫面模式。整個畫面（選單＋牌桌）畫在一個「舞台」上，再等比縮放到螢幕。
@@ -2401,7 +2408,7 @@ html.mob #dirpick .dp-center { gap: 5px; padding: 6px 18px; }
   <div id="dirpick" class="hidden"></div>
   <div id="tip" class="hidden"></div>
 </div>
-<audio id="bgm" data-src="assets/audio/bgm.mp3" loop preload="auto"></audio>
+<audio id="bgm" data-src="assets/audio/bgm.mp3" loop preload="none"></audio>
 <script>
 var FS = globalThis.FS || (globalThis.FS = {});
 FS.SINGLE = true;
@@ -2426,6 +2433,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var bin = atob(a.b64), n = bin.length, u8 = new Uint8Array(n);
       for (var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
       blobs[p] = URL.createObjectURL(new Blob([u8], { type: a.type }));
+      delete A[p];   // 轉成 Blob URL 後釋放原 Base64 字串，避免 10MB+ 雙份駐留記憶體
     } catch (e) { blobs[p] = 'data:' + a.type + ';base64,' + a.b64; }
     return blobs[p];
   };
@@ -7201,10 +7209,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
   UI.renderRole = function (f, p) {
     var rv = UI.roleView(p), av = f.querySelector('.av'), rb = av.querySelector('.rbox');
     f.classList.toggle('has-role', !!rv);
-    if (!rv) { if (rb) rb.parentNode.removeChild(rb); var gb0 = av.querySelector('.gbtn'); if (gb0) gb0.parentNode.removeChild(gb0); f.style.removeProperty('--operative-photo'); delete av.dataset.tip; f.classList.remove('role-unknown', 'role-hidden'); return; }
+    if (!rv) {
+      if (rb) rb.parentNode.removeChild(rb);
+      var gb0 = av.querySelector('.gbtn'); if (gb0) gb0.parentNode.removeChild(gb0);
+      if (f.dataset.opPhoto) { f.style.removeProperty('--operative-photo'); delete f.dataset.opPhoto; }
+      delete av.dataset.tip; f.classList.remove('role-unknown', 'role-hidden', 'role-dim'); return;
+    }
     if (!rb) { rb = el('div', 'rbox'); av.appendChild(rb); }
     var r = rv.known ? S.RoleById[rv.id] : null, img = r ? S.R.img(r.id) : (rv.known ? null : S.asset('assets/roles/back.webp'));
-    f.style.setProperty('--operative-photo', img ? 'url("' + new URL(img, location.href).href + '")' : 'none');
+    var photo = img ? 'url("' + new URL(img, location.href).href + '")' : 'none';
+    if (f.dataset.opPhoto !== photo) { f.dataset.opPhoto = photo; f.style.setProperty('--operative-photo', photo); }
     f.classList.toggle('role-unknown', !rv.known);
     f.classList.toggle('role-hidden', !!rv.hidden);
     f.classList.toggle('role-dim', !!rv.hidden && rv.known);
@@ -7214,7 +7228,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
       rb.innerHTML = (r && !img ? '<div class="rph' + (r.name.length >= 4 ? ' long' : '') + '">' + r.name + '</div>' : '') +
         '<div class="rname">' + (r ? esc(r.name) : '角色面朝下') + (r && rv.hidden ? '<i>隱藏中</i>' : '') + '</div>';
     }
-    av.dataset.tip = 'r' + p.seat;
+    var tip = 'r' + p.seat;
+    if (av.dataset.tip !== tip) av.dataset.tip = tip;
     var gb = av.querySelector('.gbtn');   // 看得到是哪位角色才有「！」攻略鈕
     if (r && S.Guide && S.Guide[r.id]) {
       if (!gb || gb.dataset.guide !== r.id) { if (gb) gb.parentNode.removeChild(gb); av.insertAdjacentHTML('beforeend', UI.guideBtn(r.id, 'gb-frame')); }
@@ -7314,6 +7329,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   var SIDES = { 1: [0, 1, 0], 2: [0, 2, 0], 3: [1, 1, 1], 4: [1, 2, 1], 5: [1, 3, 1], 6: [2, 2, 2], 7: [2, 3, 2] };
   UI.center = null;
   UI.layoutSeats = function () {
+    UI._layoutGen = (UI._layoutGen || 0) + 1;
     var g = UI.game; if (!g) return;
     var n = g.players.length, others = [], i;
     for (i = 1; i < n; i++) others.push((UI.me + i) % n);
@@ -7355,53 +7371,76 @@ var FS = globalThis.FS || (globalThis.FS = {});
     f.classList.toggle('sender', !!g.transit && g.transit.sender === p.seat && !over);
     f.classList.toggle('pickable', !!UI.tgt && UI.tgt.seats.indexOf(p.seat) >= 0);
     f.classList.toggle('winner', over && g.result.winners.indexOf(p.seat) >= 0);
-    f.querySelector('.nm').textContent = p.name;
-    f.querySelector('.seatno').textContent = (p.seat + 1) + ' 號';
+    var nmEl = f.querySelector('.nm');
+    if (nmEl.textContent !== p.name) nmEl.textContent = p.name;
+    var snEl = f.querySelector('.seatno'), snTxt = (p.seat + 1) + ' 號';
+    if (snEl.textContent !== snTxt) snEl.textContent = snTxt;
     var show = mine || p.revealed || over;
-    f.querySelector('.idb').innerHTML = mine ? '<img src="' + S.asset('assets/ui/flag_' + p.identity + '.webp') + '" alt="' + S.CAMP[p.identity] + '">' : (show ? UI.badge(p.identity) : '');
+    var idb = f.querySelector('.idb'), idK = mine ? 'M:' + p.identity : (show ? 'S:' + p.identity + ':' + (EMB[p.identity] ? 1 : 0) : '');
+    if (idb.dataset.k !== idK) {
+      idb.dataset.k = idK;
+      idb.innerHTML = mine ? '<img src="' + S.asset('assets/ui/flag_' + p.identity + '.webp') + '" alt="' + S.CAMP[p.identity] + '">' : (show ? UI.badge(p.identity) : '');
+    }
     UI.renderRole(f, p);
     if (mine) UI.renderMine(f, p, c);
     var mt = f.querySelector('.metitle');
-    if (mt) mt.innerHTML = '<b class="camp-' + p.identity + '">' + S.CAMP[p.identity] + '</b><small class="camp-' + p.identity + '">' + WIN_SHORT[p.identity] + '</small>';
-    function setNum(sel, html) { var x = f.querySelector(sel); (x.querySelector('b') || x).innerHTML = html; return x; }
+    if (mt && mt.dataset.k !== p.identity) {
+      mt.dataset.k = p.identity;
+      mt.innerHTML = '<b class="camp-' + p.identity + '">' + S.CAMP[p.identity] + '</b><small class="camp-' + p.identity + '">' + WIN_SHORT[p.identity] + '</small>';
+    }
+    function setNum(sel, val) { var x = f.querySelector(sel), t = x.querySelector('b') || x, s = String(val); if (t.textContent !== s) t.textContent = s; return x; }
     setNum('.st.hand', p.hand.length); setNum('.st.r', c.red + c.dual); setNum('.st.b', c.blue + c.dual);   // 雙色可以當紅也可以當藍，兩邊都算
     setNum('.st.k', c.black).classList.toggle('warn', c.black >= 2 && p.alive);
     var gs = f.querySelector('.st.guess'), known = g.know[UI.me] && g.know[UI.me].ident[p.seat];
     if (gs) {   // 陣營筆記：有軍徽圖就顯示軍徽
       var gv = show ? p.identity : (known || UI.guess[p.seat] || '');
-      gs.innerHTML = gv ? (EMB[gv] && !V.mob ? UI.badge(gv, 'tiny') : S.CAMP[gv].charAt(0)) : '?';   // 手機版寫字：軍徽太小，軍情和特工難分
-      gs.className = 'st guess' + (gv ? ' ' + gv : '') + (show || known ? ' sure' : '');
+      var gK = gv + '|' + (gv && EMB[gv] && !V.mob ? 1 : 0);
+      if (gs.dataset.k !== gK) {
+        gs.dataset.k = gK;
+        gs.innerHTML = gv ? (EMB[gv] && !V.mob ? UI.badge(gv, 'tiny') : S.CAMP[gv].charAt(0)) : '?';   // 手機版寫字：軍徽太小，軍情和特工難分
+      }
+      var gCls = 'st guess' + (gv ? ' ' + gv : '') + (show || known ? ' sure' : '');
+      if (gs.className !== gCls) gs.className = gCls;
     }
     // 情報格：紅三格、藍三格、黑三格（雙色有才顯示）；紅、藍、雙色超過三張時顯示成「口×張數」
     if (mine) { UI.renderMySlots(f, p); return UI.finishFrame(f, p, over); }
-    var sl = f.querySelector('.slots'), by = { red: [], blue: [], dual: [], black: [] };
-    sl.innerHTML = '';
-    p.intel.forEach(function (x) { by[x.color].push(x); });
-    function chipOf(x, color) {
-      var ch = el('div', 'chip ' + (x ? x.color + (x.lock ? ' lock' : '') : 'empty ' + color));
-      if (x) { ch.dataset.tip = 'c' + x.id; ch.dataset.cid = x.id; }
-      return ch;
+    var sl = f.querySelector('.slots'), slK = p.intel.map(function (x) { return x.id + (x.lock ? 'L' : ''); }).join(',');
+    if (sl.dataset.k !== slK) {
+      sl.dataset.k = slK;
+      var by = { red: [], blue: [], dual: [], black: [] };
+      sl.innerHTML = '';
+      p.intel.forEach(function (x) { by[x.color].push(x); });
+      function chipOf(x, color) {
+        var ch = el('div', 'chip ' + (x ? x.color + (x.lock ? ' lock' : '') : 'empty ' + color));
+        if (x) { ch.dataset.tip = 'c' + x.id; ch.dataset.cid = x.id; }
+        return ch;
+      }
+      function group(color, min) {
+        var cards = by[color], gEl = el('div', 'sg ' + color), i;
+        if (color !== 'black' && cards.length > 3) {
+          gEl.appendChild(chipOf(cards[cards.length - 1], color));
+          var mult = el('span', 'mult', '×' + cards.length);
+          mult.title = cards.map(function (x) { return S.NAMES[x.name]; }).join('、');
+          gEl.appendChild(mult);
+        } else for (i = 0; i < Math.max(min, cards.length); i++) gEl.appendChild(chipOf(cards[i], color));
+        sl.appendChild(gEl);
+      }
+      group('red', 3); if (by.dual.length) group('dual', 0); group('blue', 3); group('black', 3);
     }
-    function group(color, min) {
-      var cards = by[color], gEl = el('div', 'sg ' + color), i;
-      if (color !== 'black' && cards.length > 3) {
-        gEl.appendChild(chipOf(cards[cards.length - 1], color));
-        var mult = el('span', 'mult', '×' + cards.length);
-        mult.title = cards.map(function (x) { return S.NAMES[x.name]; }).join('、');
-        gEl.appendChild(mult);
-      } else for (i = 0; i < Math.max(min, cards.length); i++) gEl.appendChild(chipOf(cards[i], color));
-      sl.appendChild(gEl);
-    }
-    group('red', 3); if (by.dual.length) group('dual', 0); group('blue', 3); group('black', 3);
     UI.finishFrame(f, p, over);
   };
   UI.finishFrame = function (f, p, over) {
     var g = UI.game;
     var cl = UI.clues[p.seat] || [], pc = f.querySelector('.pclues');
-    pc.innerHTML = cl.slice(-3).map(function (c) {
-      return '<div class="clue ' + (c.cls || '') + '">' + esc(c.text) + (c.ems ? c.ems.map(function (k) { return UI.badge(k, 'clu'); }).join('') : '') + '</div>';
-    }).join('');
-    pc.title = cl.map(function (c) { return c.text; }).join('\n');
+    var clTail = cl.slice(-3);
+    var clK = cl.length + '|' + clTail.map(function (c) { return c.key + ':' + (c.cls || '') + ':' + (c.ems ? c.ems.map(function (k) { return EMB[k] ? 1 : 0; }).join('') : ''); }).join(';');
+    if (pc.dataset.k !== clK) {
+      pc.dataset.k = clK;
+      pc.innerHTML = clTail.map(function (c) {
+        return '<div class="clue ' + (c.cls || '') + '">' + esc(c.text) + (c.ems ? c.ems.map(function (k) { return UI.badge(k, 'clu'); }).join('') : '') + '</div>';
+      }).join('');
+      pc.title = cl.map(function (c) { return c.text; }).join('\n');
+    }
     var tg = UI.tags[p.seat], sy = UI.says[p.seat];
     var tgH = tg && !over ? '<span class="ptag ' + tg.cls + '">' + esc(tg.text) + '</span>' : '', tgE = f.querySelector('.ptags');
     if (tgE.dataset.k !== tgH) { tgE.dataset.k = tgH; tgE.innerHTML = tgH; }
@@ -7418,11 +7457,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var cuHtml = cub.slice(-2).join('');
     if (cu.dataset.k !== cuHtml) { cu.dataset.k = cuHtml; cu.innerHTML = cuHtml; }   // 內容沒變就不重畫（免得出現動畫一直重播）
     f.classList.toggle('cu-from', isFrom); f.classList.toggle('cu-to', isTo);
-    if (cuCol) f.style.setProperty('--cu', cuCol);
+    if (cuCol && f.dataset.cuCol !== cuCol) { f.dataset.cuCol = cuCol; f.style.setProperty('--cu', cuCol); }
     renderLinks(f, p);
     var wy = UI.tgt && UI.tgtWhy ? UI.tgtWhy[p.seat] || '' : '', pw = f.querySelector('.pwhy');
     if (wy && !pw) { pw = el('div', 'pwhy'); (f.querySelector('.av') || f).appendChild(pw); }
-    if (pw) { pw.textContent = wy; pw.classList.toggle('hidden', !wy); }
+    if (pw) { if (pw.textContent !== wy) pw.textContent = wy; pw.classList.toggle('hidden', !wy); }
     f.classList.toggle('nopick', !!wy);
     var pm = f.querySelector('.pmarks'), lk = pm.querySelector('.mark.lock'), locked = !!g.turn && g.turn.locked.has(p.seat) && p.alive && !over;
     if (locked && !lk) pm.insertBefore(el('div', 'mark lock', '鎖'), pm.firstChild);
@@ -7458,31 +7497,40 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function coverOk(p) { return !!p.flags.covered && (p.seat !== UI.me || !!UI.coverSeen); }
   UI.coverOk = coverOk;
   UI.renderMine = function (f, p, c) {
-    var col = S.CAMP_COLOR[p.identity], own = col ? c[col] + c.dual : 0;
-    f.querySelector('.me-status').className = 'me-status' + (p.alive ? '' : ' dead');
-    f.querySelector('.me-status span').textContent = '狀態：' + (p.alive ? '正常' : '陣亡');
-    f.querySelector('.mynote-tile').innerHTML = UI.badge(p.identity, 'tile');
+    var ms = f.querySelector('.me-status'), msCls = 'me-status' + (p.alive ? '' : ' dead'), msTxt = '狀態：' + (p.alive ? '正常' : '陣亡');
+    if (ms.className !== msCls) ms.className = msCls;
+    var msSp = ms.querySelector('span');
+    if (msSp.textContent !== msTxt) msSp.textContent = msTxt;
+    var mtTile = f.querySelector('.mynote-tile'), mtK = p.identity + ':' + (EMB[p.identity] ? 1 : 0);
+    if (mtTile.dataset.k !== mtK) { mtTile.dataset.k = mtK; mtTile.innerHTML = UI.badge(p.identity, 'tile'); }
     var g0 = UI.game, nt = f.querySelector('.me-note');
     var warn = c.black >= 2 && p.alive ? '<div><span class="warnline">⚠ 再一張假情報就死亡</span></div>' : '';
     // 隱藏任務欄（使用者 2026-11-29）：「隱藏任務至少要能看完整一點，6 張真情報不一定要寫上去，教學有就可以了」「當我移到隱藏任務時就會顯示」
     // 「軍情與潛伏就自動暗掉，只有特工顯示」「致命香水如是軍情或潛伏，只顯示絕密任務的內容，不須寫軍情的勝法」「顯示一個框來展示隱藏任務的所有內容，太小字會讓眼力不好的看不到」
     // ——特工、致命香水：任務整句換行顯示、「！」接在句尾；滑鼠移上去（手機長按）跳出大字的任務框（data-tip M）。其他軍情、潛伏：欄位變暗。
-    nt.classList.remove('dim'); nt.dataset.tip = 'M' + p.seat; nt.removeAttribute('title');
+    var ntDim = false, ntTip = 'M' + p.seat, ntHtml = '';
     if (!g0 || !g0.useRoles) {   // 沒有角色牌（新手玩法）：沒有隱藏任務，照舊寫陣營目標
-      delete nt.dataset.tip;
-      nt.innerHTML = '<div><b class="camp-' + p.identity + '">' + S.CAMP[p.identity] + '</b>・目標：' + GOAL[p.identity] + '</div>' + warn;
-      return;
-    }
-    if (p.identity === 'te' || p.role === 'xiangshui') {
+      ntTip = '';
+      ntHtml = '<div><b class="camp-' + p.identity + '">' + S.CAMP[p.identity] + '</b>・目標：' + GOAL[p.identity] + '</div>' + warn;
+    } else if (p.identity === 'te' || p.role === 'xiangshui') {
       var gid = p.role === 'xiangshui' ? (coverOk(p) ? p.flags.covered : 'xiangshui') : p.role;   // 「！」看任務那個角色的攻略（香水看蓋著的那張；還沒揭曉時看香水自己）
       var mg = gid && S.Guide && S.Guide[gid] ? UI.guideBtn(gid, 'gb-mis', ' data-focus="mission"') : '';
       var mt = p.role ? misShort(p) : '（沒有角色）';
       var head = p.identity === 'te' ? '<b class="camp-te">特工</b>：' : '';
-      nt.innerHTML = '<div class="mis-line"><span class="mis' + (mt.length > 30 ? ' long' : '') + '">' + head + esc(mt) + mg + '</span></div>' + warn;
-      return;
+      ntHtml = '<div class="mis-line"><span class="mis' + (mt.length > 30 ? ' long' : '') + '">' + head + esc(mt) + mg + '</span></div>' + warn;
+    } else {
+      ntDim = true;
+      ntHtml = '<div class="mis-none">隱藏任務：無</div>' + warn;
     }
-    nt.classList.add('dim');
-    nt.innerHTML = '<div class="mis-none">隱藏任務：無</div>' + warn;
+    var ntK = (ntDim ? '1' : '0') + '|' + ntTip + '|' + ntHtml;
+    if (nt.dataset.k !== ntK) {
+      nt.dataset.k = ntK;
+      nt.classList.toggle('dim', ntDim);
+      if (ntTip) nt.dataset.tip = ntTip; else delete nt.dataset.tip;
+      nt.removeAttribute('title');
+      nt.innerHTML = ntHtml;
+      if (UI.fitSoon) UI.fitSoon();
+    }
   };
   // 隱藏任務框（data-tip 'M'＋座位，只給自己）：大字列出任務的全部內容
   UI.missionTipHTML = function (p) {
@@ -7514,7 +7562,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
   };
   // 自己的「已獲情報數」：紅 3 格、雙色 2 格、藍 3 格、黑 2 格；超過格數時最後一格寫 ×張數
   UI.renderMySlots = function (f, p) {
-    var sl = f.querySelector('.me-slots'), by = { red: [], blue: [], dual: [], black: [] };
+    var sl = f.querySelector('.me-slots'), slK = p.intel.map(function (x) { return x.id + (x.lock ? 'L' : ''); }).join(',');
+    if (sl.dataset.k === slK) return;
+    sl.dataset.k = slK;
+    var by = { red: [], blue: [], dual: [], black: [] };
     p.intel.forEach(function (x) { by[x.color].push(x); });
     var html = '';
     [['red', 3], ['dual', 2], ['blue', 3], ['black', 2]].forEach(function (g2) {
@@ -7553,14 +7604,14 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var to = center(dst), hc = seat === UI.me ? document.querySelector('#hand .card[data-cid="' + card.id + '"]') : null;
     var from = hc ? center(hc) : seatCenter(seat), k = hc ? Math.max(0.5, Math.min(1.4, from.w / Math.max(1, to.w))) : 0.42;
     if (!from) { box.style.visibility = ''; return; }
-    if (hc) hc.style.visibility = 'hidden';
+    if (hc) { hc.style.visibility = 'hidden'; $('hand')._handKey = ''; }
     var fly = UI.cardEl(card, 'mid', secret); fly.classList.add('flycard');
-    fly.style.left = from.x + 'px'; fly.style.top = from.y + 'px'; fly.style.transform = 'translate(-50%, -50%) scale(' + k + ')';
+    fly.style.transform = 'translate3d(' + from.x + 'px,' + from.y + 'px,0) translate(-50%,-50%) scale(' + k + ')';
     $('fx').appendChild(fly);
     var ms = Math.round(750 * UI.pace());
-    fly.style.transition = 'left ' + ms + 'ms cubic-bezier(.25,.7,.3,1), top ' + ms + 'ms cubic-bezier(.25,.7,.3,1), transform ' + ms + 'ms ease';
+    fly.style.transition = 'transform ' + ms + 'ms cubic-bezier(.25,.7,.3,1)';
     void fly.offsetWidth;
-    fly.style.left = to.x + 'px'; fly.style.top = to.y + 'px'; fly.style.transform = 'translate(-50%, -50%) scale(1)';
+    fly.style.transform = 'translate3d(' + to.x + 'px,' + to.y + 'px,0) translate(-50%,-50%) scale(1)';
     await sleep(ms + 30);
     if (fly.parentNode) fly.parentNode.removeChild(fly);
     box.style.visibility = '';
@@ -7579,7 +7630,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   };
   UI.voiceVol = 0.8;
   var vEl = null, vQ = [], vBusy = false, vLast = {};
-  function vElem() { if (!vEl) { vEl = new Audio(); vEl.preload = 'auto'; } return vEl; }
+  function vElem() { if (!vEl) { vEl = new Audio(); vEl.preload = 'none'; } return vEl; }
   UI.primeVoice = function () {   // iPhone：在使用者點擊時先靜音播一下，之後同一個播放器才准自己播
     var a = vElem(); if (a._primed) return; a._primed = true;
     a.muted = true; a.src = S.asset('assets/voice/male/mode_mi.mp3');
@@ -7587,7 +7638,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (p && p.then) p.then(done, function () { a._primed = false; a.muted = false; }); else done();
   };
   UI.voice = function (seat, keys) {
-    if (!(UI.voiceVol > 0) || !UI.game || typeof Audio === 'undefined') return;
+    if (document.hidden || !(UI.voiceVol > 0) || !UI.game || typeof Audio === 'undefined') return;
     var gd = UI.genderOf(seat), now = Date.now();
     keys.forEach(function (k) {
       if (!k) return;
@@ -7597,7 +7648,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     vNext();
   };
   function vNext() {
-    if (vBusy) return;
+    if (vBusy || document.hidden) return;
     var it; while ((it = vQ.shift()) && Date.now() - it.t > 2500) { /* 排太久的就不喊了，免得聲音跟畫面對不上 */ }
     if (!it) return;
     var a = vElem(), fin = false; vBusy = true;
@@ -7617,6 +7668,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
     return new Promise(function (resolve) {
       (function tick() { if ((!vBusy && !vQ.length) || Date.now() > end) resolve(); else setTimeout(tick, 60); })();
     });
+  };
+  UI.pauseVoice = function () {
+    vQ.length = 0; vBusy = false;
+    if (vEl) { try { vEl.pause(); } catch (e) {} }
   };
 
   // ---------- 牌庫與棄牌堆 ----------
@@ -7643,16 +7698,22 @@ var FS = globalThis.FS || (globalThis.FS = {});
     o = o || {};
     var cnt = Math.min(4, n), els = [], ms = Math.round((o.ms || 650) * UI.pace()), gap = o.gap == null ? 18 : o.gap;
     var fi = o.fadeIn ? Math.round(300 * UI.pace()) : 0;
-    var MOVE = 'left ' + ms + 'ms cubic-bezier(.25,.7,.3,1), top ' + ms + 'ms cubic-bezier(.25,.7,.3,1), transform ' + ms + 'ms ease, opacity ' + ms + 'ms ease';
+    var MOVE = 'transform ' + ms + 'ms cubic-bezier(.25,.7,.3,1), opacity ' + ms + 'ms ease';
     for (var i = 0; i < cnt; i++) {
       var e = faces && faces[i] ? UI.cardEl(faces[i], 'small') : el('div', 'card small flyback'), dx = (i - (cnt - 1) / 2) * gap;
       e.classList.add('flycard');
-      e.style.left = (a.x + dx) + 'px'; e.style.top = a.y + 'px'; e.style.transform = 'translate(-50%, -50%) scale(' + (o.k0 || 0.8) + ')';
+      e.style.transform = 'translate3d(' + (a.x + dx) + 'px,' + a.y + 'px,0) translate(-50%,-50%) scale(' + (o.k0 || 0.8) + ')';
       e.style.transition = fi ? 'opacity ' + fi + 'ms ease' : MOVE;
       if (fi) e.style.opacity = '0';
       $('fx').appendChild(e); els.push(e);
     }
-    if (n > cnt) { var more = el('div', 'flymore', '×' + n); more.style.left = a.x + 'px'; more.style.top = a.y + 'px'; more.style.transition = els[0].style.transition; if (fi) more.style.opacity = '0'; $('fx').appendChild(more); els.push(more); }
+    if (n > cnt) {
+      var more = el('div', 'flymore', '×' + n);
+      more.style.transform = 'translate3d(' + a.x + 'px,' + a.y + 'px,0) translate(-50%,-50%)';
+      more.style.transition = els[0].style.transition;
+      if (fi) more.style.opacity = '0';
+      $('fx').appendChild(more); els.push(more);
+    }
     void $('fx').offsetWidth;
     if (fi) {   // 在起點憑空淡入（使用者 2026-11-27：抽牌從中心點淡入再進入玩家）
       els.forEach(function (e) { e.style.opacity = '1'; });
@@ -7661,9 +7722,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
       void $('fx').offsetWidth;
     }
     els.forEach(function (e, i) {
-      var dx = e.classList.contains('flymore') ? 0 : (i - (cnt - 1) / 2) * gap;
-      e.style.left = (b.x + dx) + 'px'; e.style.top = b.y + 'px';
-      if (!e.classList.contains('flymore')) e.style.transform = 'translate(-50%, -50%) scale(' + (o.k1 || 0.8) + ')';
+      var isMore = e.classList.contains('flymore');
+      var dx = isMore ? 0 : (i - (cnt - 1) / 2) * gap;
+      e.style.transform = 'translate3d(' + (b.x + dx) + 'px,' + b.y + 'px,0) translate(-50%,-50%)' + (isMore ? '' : ' scale(' + (o.k1 || 0.8) + ')');
       if (o.fade) e.style.opacity = '0';
     });
     await sleep(ms + 30);
@@ -7691,11 +7752,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var id = +String(ce.dataset.tip || '').slice(1); if (!inD[id] && !inR[id]) return;
       var a = center(ce), f = inR[id] ? el('div', 'card mid flyback') : ce.cloneNode(true);
       f.classList.remove('x-void'); f.classList.add('flycard');
-      f.style.left = a.x + 'px'; f.style.top = a.y + 'px'; f.style.transform = 'translate(-50%, -50%) scale(1)';
-      f.style.transition = 'left ' + ms + 'ms ease, top ' + ms + 'ms ease, transform ' + ms + 'ms ease, opacity ' + ms + 'ms ease';
+      f.style.transform = 'translate3d(' + a.x + 'px,' + a.y + 'px,0) translate(-50%,-50%) scale(1)';
+      f.style.transition = 'transform ' + ms + 'ms ease, opacity ' + ms + 'ms ease';
       $('fx').appendChild(f); void f.offsetWidth;
-      if (inR[id]) { rem++; remAt = remAt || a; f.style.top = (a.y - 40) + 'px'; f.style.opacity = '0'; f.style.transform = 'translate(-50%, -50%) scale(.7)'; }
-      else { sent++; f.style.opacity = '0'; f.style.transform = 'translate(-50%, -50%) scale(.85)'; }   // 進棄牌堆：在桌心原地淡出
+      if (inR[id]) { rem++; remAt = remAt || a; f.style.opacity = '0'; f.style.transform = 'translate3d(' + a.x + 'px,' + (a.y - 40) + 'px,0) translate(-50%,-50%) scale(.7)'; }
+      else { sent++; f.style.opacity = '0'; f.style.transform = 'translate3d(' + a.x + 'px,' + a.y + 'px,0) translate(-50%,-50%) scale(.85)'; }   // 進棄牌堆：在桌心原地淡出
       setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, ms + 60);
     });
     if (sent) setTimeout(function () { pileBump('disc'); }, ms);
@@ -7708,12 +7769,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
     for (var i = 0; i < Math.min(3, Math.max(1, n)); i++) {
       var e = face ? UI.cardEl(face, 'small') : el('div', 'card small flyback');
       e.classList.add('flycard');
-      e.style.left = (a.x + i * 10) + 'px'; e.style.top = (a.y - i * 6) + 'px'; e.style.transform = 'translate(-50%, -50%) scale(.8)';
-      e.style.transition = 'left ' + ms + 'ms ease, top ' + ms + 'ms ease, opacity ' + ms + 'ms ease';
+      e.style.transform = 'translate3d(' + (a.x + i * 10) + 'px,' + (a.y - i * 6) + 'px,0) translate(-50%,-50%) scale(.8)';
+      e.style.transition = 'transform ' + ms + 'ms ease, opacity ' + ms + 'ms ease';
       $('fx').appendChild(e); els.push(e);
     }
     void $('fx').offsetWidth;
-    els.forEach(function (e, i) { e.style.left = (b.x + i * 10) + 'px'; e.style.top = (b.y - i * 6) + 'px'; });
+    els.forEach(function (e, i) { e.style.transform = 'translate3d(' + (b.x + i * 10) + 'px,' + (b.y - i * 6) + 'px,0) translate(-50%,-50%) scale(.8)'; });
     await sleep(ms + 30);
     els.forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
   };
@@ -7724,11 +7785,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
     UI._pops[key] = now;
     var c = seatCenter(seat); if (!c) return false;
     var p = el('div', 'skpop', UI.skName(sk)), ms = Math.round(1700 * UI.pace());
-    p.style.left = c.x + 'px'; p.style.top = (c.y + 18) + 'px';
+    p.style.transform = 'translate3d(' + c.x + 'px,' + (c.y + 18) + 'px,0) translate(-50%,-50%)';
     $('fx').appendChild(p);
     void p.offsetWidth;
-    p.style.transition = 'top ' + ms + 'ms ease-out, opacity ' + Math.round(ms * 0.3) + 'ms ease ' + Math.round(ms * 0.7) + 'ms';
-    p.style.top = (c.y - 26) + 'px'; p.style.opacity = '0';
+    p.style.transition = 'transform ' + ms + 'ms ease-out, opacity ' + Math.round(ms * 0.3) + 'ms ease ' + Math.round(ms * 0.7) + 'ms';
+    p.style.transform = 'translate3d(' + c.x + 'px,' + (c.y - 26) + 'px,0) translate(-50%,-50%)'; p.style.opacity = '0';
     setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, ms + 100);
     return true;
   };
@@ -7833,13 +7894,28 @@ var FS = globalThis.FS || (globalThis.FS = {});
   // ---------- 手牌、按鈕、提示 ----------
   UI.renderHand = function (newIds) {
     var g = UI.game, p = g.players[UI.me], h = $('hand'), st = UI.handState;
-    h.innerHTML = '';
-    if (!p.alive) { h.innerHTML = '<div style="margin:auto;color:#93a3ad;font-size:1.3em">你已經死亡，觀戰中</div>'; return; }
+    if (!p.alive) {
+      if (h._handKey !== 'DEAD') {
+        h._handKey = 'DEAD'; h._handSt = null;
+        h.innerHTML = '<div style="margin:auto;color:#93a3ad;font-size:1.3em">你已經死亡，觀戰中</div>';
+        if (UI._tipT && !UI._tipT.isConnected) UI.hideTip();
+      }
+      return;
+    }
     var extra = st && g.useRoles && S.R.can(g, p, 'jiuji') ? p.intel.filter(function (c) { return c.color !== 'black' && !c.lock && st.enabled(c); }) : [];
-    p.hand.concat(extra).forEach(function (c) {
+    var cards = p.hand.concat(extra), parts = [];
+    for (var j = 0; j < cards.length; j++) {
+      var cc = cards[j];
+      parts.push(cc.id + (j >= p.hand.length ? 'I' : '') + (st ? (st.enabled(cc) ? '1' : '0') : '-') + (st && st.sel && st.sel.indexOf(cc.id) >= 0 ? 'S' : ''));
+    }
+    var key = (UI._layoutGen || 0) + '|' + parts.join(',');
+    if ((!newIds || !newIds.length) && h._handKey === key && h._handSt === st) return;
+    h._handKey = key; h._handSt = st;
+    h.innerHTML = '';
+    cards.forEach(function (c, idx) {
       var e = UI.cardEl(c), on = !!(st && st.enabled(c));
       e.dataset.cid = c.id;   // 教學的聚光燈用
-      if (extra.indexOf(c) >= 0) { e.classList.add('fromintel'); e.appendChild(el('div', 'fi-tag', '情報')); }
+      if (idx >= p.hand.length) { e.classList.add('fromintel'); e.appendChild(el('div', 'fi-tag', '情報')); }
       if (st) e.classList.add(on ? 'on' : 'off');
       if (st && st.sel && st.sel.indexOf(c.id) >= 0) e.classList.add('sel');
       if (newIds && newIds.indexOf(c.id) >= 0) e.classList.add('new');
@@ -7881,19 +7957,28 @@ var FS = globalThis.FS || (globalThis.FS = {});
   UI.prompt = function (html, mine) {
     var p = $('prompt');
     if (V.mob && html) html = String(html).replace(/<br\s*\/?>/gi, '　');   // 手機版牌桌中央矮：提示接成一行（放不下才自然換行），讓出空間給桌上的牌與指示線（2026-11-27）
-    p.innerHTML = html || ''; p.classList.toggle('mine', !!mine);
+    var h = html || '';
+    if (p.dataset.k !== h) { p.dataset.k = h; p.innerHTML = h; }
+    p.classList.toggle('mine', !!mine);
   };
   UI.renderDeck = function () {
-    var g = UI.game;
+    var g = UI.game, di = $('deckinfo');
     var dn = Math.max(0, g.discard.length - UI.pileHold);
-    $('deckinfo').innerHTML = '<span class="di-deck" title="牌庫：蓋著的牌，抽牌都從這裡抽">牌庫 <b>' + g.deck.length + '</b>' + (g.deckOut ? '<small>（抽光過）</small>' : '') + '</span>　' +
+    var k = g.deck.length + '|' + (g.deckOut ? 1 : 0) + '|' + dn + '|' + g.turnNo;
+    if (di.dataset.k === k) return;
+    di.dataset.k = k;
+    di.innerHTML = '<span class="di-deck" title="牌庫：蓋著的牌，抽牌都從這裡抽">牌庫 <b>' + g.deck.length + '</b>' + (g.deckOut ? '<small>（抽光過）</small>' : '') + '</span>　' +
       '<span class="di-disc" title="棄牌堆：棄掉、用過的牌都是明牌（試探、秘密下達例外：蓋著移出遊戲）">棄牌 <b>' + dn + '</b></span>　第 <b>' + g.turnNo + '</b> 回合';
   };
   var PHASES = [['start', '回合開始'], ['draw', '抽牌'], ['main1', '出牌'], ['send', '情報傳出'], ['arrive', '情報到達'], ['accept', '情報接收'], ['end', '回合結束']];
   UI.renderPhase = function () {
-    var g = UI.game, ph = g.turn ? g.turn.phase : '';
-    var who = g.turn && !g.result ? (g.turn.seat === UI.me ? '<b>你</b>的回合' : '<b>' + esc(N(g.turn.seat)) + '</b> 的回合') : '回合流程';
-    $('phases').innerHTML = '<span class="pb-label' + (g.turn && !g.result ? ' who' : '') + '">' + who + '</span>' + PHASES.map(function (x) { return '<div class="' + (x[0] === ph ? 'on' : '') + '">' + x[1] + '</div>'; }).join('');
+    var g = UI.game, ph = g.turn ? g.turn.phase : '', elP = $('phases');
+    var seat = g.turn && !g.result ? g.turn.seat : -1;
+    var k = seat + '|' + ph;
+    if (elP.dataset.k === k) return;
+    elP.dataset.k = k;
+    var who = seat >= 0 ? (seat === UI.me ? '<b>你</b>的回合' : '<b>' + esc(N(seat)) + '</b> 的回合') : '回合流程';
+    elP.innerHTML = '<span class="pb-label' + (seat >= 0 ? ' who' : '') + '">' + who + '</span>' + PHASES.map(function (x) { return '<div class="' + (x[0] === ph ? 'on' : '') + '">' + x[1] + '</div>'; }).join('');
   };
   UI.renderAll = function (newIds) { UI.renderFrames(); UI.renderHand(newIds); UI.renderDeck(); UI.renderPhase(); };
 
@@ -8050,11 +8135,23 @@ var FS = globalThis.FS || (globalThis.FS = {});
     return wrap;
   };
   UI.refreshTransit = function (seat) {
-    var g = UI.game, t = g.transit, x = $('transit');
+    var g = UI.game, t = g.transit, x = $('transit'), created = false;
     if (!t || !t.card) { UI.removeTransit(); return; }
-    if (!x) { x = el('div'); x.id = 'transit'; $('fx').appendChild(x); var s0 = UI.spot(t.sender); x.style.left = s0.x + 'px'; x.style.top = s0.y + 'px'; }
-    x.innerHTML = ''; x.appendChild(UI.transitEl());
-    if (seat != null) { var s = UI.spot(seat); x.offsetWidth; x.style.left = s.x + 'px'; x.style.top = s.y + 'px'; }
+    if (!x) {
+      x = el('div'); x.id = 'transit'; created = true;
+      var s0 = UI.spot(t.sender);
+      x.style.transform = 'translate3d(' + s0.x + 'px,' + s0.y + 'px,0) translate(-50%,-50%)';
+      $('fx').appendChild(x);
+    }
+    var tk = t.card.id + '|' + t.mode + '|' + t.sender + '|' + (t.faceUp ? 1 : 0) + '|' + (t.seen.has(UI.me) ? 1 : 0) + '|' + (t.known[UI.me] || '');
+    if (x.dataset.k !== tk) { x.dataset.k = tk; x.innerHTML = ''; x.appendChild(UI.transitEl()); }
+    if (seat != null) {
+      var s = UI.spot(seat), tf = 'translate3d(' + s.x + 'px,' + s.y + 'px,0) translate(-50%,-50%)';
+      if (x.style.transform !== tf) {
+        if (created) void x.offsetWidth;
+        x.style.transform = tf;
+      }
+    }
   };
   UI.removeTransit = function () { var x = $('transit'); if (x && x.parentNode) x.parentNode.removeChild(x); };
 
@@ -9049,39 +9146,53 @@ var FS = globalThis.FS || (globalThis.FS = {});
 
   // ---------- 開始一局 ----------
   // ---------- 字太長時自動縮小（2026-11-27 手機版：「進入情報傳遞」「響應：帽子戲法」超出按鈕、特工任務第三行被切掉）----------
+  UI._fitGen = 0;
+  UI._layoutGen = 0;
   UI.fitText = function () {
     UI._fitQ = 0;
-    var bs = document.querySelectorAll('#stage .btn');
+    var gen = UI._fitGen || 0;
+    var bs = document.querySelectorAll('#btns .btn, #modal .btn, #gridpick .btn, #dirpick .btn, #toast .btn, #menu .btn, #tutbox .btn, #cardlist .btn');
     for (var i = 0; i < bs.length; i++) {
       var b = bs[i];
       if (!b.offsetParent) continue;
+      var k = gen + '|' + b.textContent + '|' + b.clientWidth;
+      if (b._fitKey === k) continue;
+      b._fitKey = k;
       if (b.style.fontSize) { b.style.fontSize = ''; b.style.letterSpacing = ''; }
       if (b.scrollWidth <= b.clientWidth + 1) continue;
-      var fs = parseFloat(getComputedStyle(b).fontSize), k = Math.max(0.55, (b.clientWidth - 2) / b.scrollWidth);
-      b.style.letterSpacing = '0'; b.style.fontSize = (fs * k).toFixed(1) + 'px';
-      for (var gd = 0; gd < 6 && k > 0.55 && b.scrollWidth > b.clientWidth + 1; gd++) { k *= 0.93; b.style.fontSize = (fs * k).toFixed(1) + 'px'; }
+      var fs = parseFloat(getComputedStyle(b).fontSize), r = Math.max(0.55, (b.clientWidth - 2) / b.scrollWidth);
+      b.style.letterSpacing = '0'; b.style.fontSize = (fs * r).toFixed(1) + 'px';
+      for (var gd = 0; gd < 6 && r > 0.55 && b.scrollWidth > b.clientWidth + 1; gd++) { r *= 0.93; b.style.fontSize = (fs * r).toFixed(1) + 'px'; }
     }
     var nt = document.querySelector('#me .me-note');
     if (nt && nt.offsetParent) {
-      if (nt.style.fontSize) nt.style.fontSize = '';
-      if (nt.scrollHeight > nt.clientHeight + 1) {
-        var f0 = parseFloat(getComputedStyle(nt).fontSize), k2 = 1;
-        while (k2 > 0.64 && nt.scrollHeight > nt.clientHeight + 1) { k2 -= 0.06; nt.style.fontSize = (f0 * k2).toFixed(1) + 'px'; }
+      var nk = gen + '|' + (nt.dataset.k || nt.innerHTML) + '|' + nt.clientHeight;
+      if (nt._fitKey !== nk) {
+        nt._fitKey = nk;
+        if (nt.style.fontSize) nt.style.fontSize = '';
+        if (nt.scrollHeight > nt.clientHeight + 1) {
+          var f0 = parseFloat(getComputedStyle(nt).fontSize), k2 = 1;
+          while (k2 > 0.64 && nt.scrollHeight > nt.clientHeight + 1) { k2 -= 0.06; nt.style.fontSize = (f0 * k2).toFixed(1) + 'px'; }
+        }
       }
     }
   };
   UI.fitSoon = function () { if (!UI._fitQ) UI._fitQ = requestAnimationFrame(UI.fitText); };
   UI.fitWatch = function () {
     if (UI._fitObs || !window.MutationObserver) return;
-    UI._fitObs = new MutationObserver(function (ms) {   // 特效層的變動不用管（量很大，又沒有按鈕）
-      for (var i = 0; i < ms.length; i++) { var t = ms[i].target, e = t.nodeType === 1 ? t : t.parentElement; if (e && !(e.closest && e.closest('#fx'))) { UI.fitSoon(); return; } }
+    UI._fitObs = new MutationObserver(function () { UI.fitSoon(); });
+    ['btns', 'modal', 'gridpick', 'dirpick', 'toast', 'menu'].forEach(function (id) {
+      var el0 = $(id);
+      if (el0) UI._fitObs.observe(el0, { childList: true, subtree: true, characterData: true });
     });
-    UI._fitObs.observe($('stage'), { childList: true, subtree: true, characterData: true });
-    window.addEventListener('resize', UI.fitSoon);
+    window.addEventListener('resize', function () { UI._fitGen = (UI._fitGen || 0) + 1; UI.fitSoon(); });
   };
   UI.init = function (g, o) {
     UI.fitWatch();
     UI.game = g; UI.me = o.humanSeat; UI.guess = {}; UI.coverSeen = false; UI.pending = null; UI.handState = null; UI.tgt = UI.tgtIntel = null;
+    $('hand')._handKey = ''; $('hand')._handSt = null;
+    delete $('deckinfo').dataset.k; delete $('phases').dataset.k; delete $('prompt').dataset.k;
+    UI._layoutGen = (UI._layoutGen || 0) + 1; UI._fitGen = (UI._fitGen || 0) + 1;
     $('log').innerHTML = ''; $('modal').classList.add('hidden'); $('modal').innerHTML = ''; $('toast').classList.add('hidden'); $('toast').classList.remove('wait');
     if (UI.toastWaitKey) { document.removeEventListener('keydown', UI.toastWaitKey, true); UI.toastWaitKey = null; }   // 上一局還停在說明框就離開了
     Object.keys(UI.sayTimers || {}).forEach(function (k) { clearTimeout(UI.sayTimers[k]); });
@@ -10018,16 +10129,21 @@ var FS = globalThis.FS || (globalThis.FS = {});
     return els.filter(visible).map(function (e) { var r = UI.sRect(e); return { x: r.x - 8, y: r.y - 8, w: r.w + 16, h: r.h + 16 }; });
   }
   function overlap(a, b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; }
+  var lastDimKey = '', lastBoxPos = '';
   function draw() {
-    if (!box || box.classList.contains('hidden')) return;
+    if (document.hidden || !box || box.classList.contains('hidden')) return;
     var st = $('stage'), W = st.offsetWidth, H = st.offsetHeight, hs = rects();
     var cover = visible($('modal')) || visible($('dirpick')) || visible($('guide')) || visible($('idintro'));   // 這些自己就有暗幕
-    dim.setAttribute('viewBox', '0 0 ' + W + ' ' + H); dim.setAttribute('width', W); dim.setAttribute('height', H);
-    dim.classList.toggle('hidden', cover);
-    if (!cover) {
-      var holes = hs.map(function (r) { return '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" rx="12" fill="#000"/>'; }).join('');
-      var rings = hs.map(function (r) { return '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" rx="12" fill="none" stroke="#ffd76a" stroke-width="3"/>'; }).join('');
-      dim.innerHTML = '<defs><mask id="tutmask"><rect width="' + W + '" height="' + H + '" fill="#fff"/>' + holes + '</mask></defs><rect width="' + W + '" height="' + H + '" fill="rgba(3,6,8,.66)" mask="url(#tutmask)"/>' + rings;
+    var dimKey = W + '|' + H + '|' + (cover ? 'C' : hs.map(function (r) { return Math.round(r.x) + ',' + Math.round(r.y) + ',' + Math.round(r.w) + ',' + Math.round(r.h); }).join(';'));
+    if (dimKey !== lastDimKey) {
+      lastDimKey = dimKey;
+      dim.setAttribute('viewBox', '0 0 ' + W + ' ' + H); dim.setAttribute('width', W); dim.setAttribute('height', H);
+      dim.classList.toggle('hidden', cover);
+      if (!cover) {
+        var holes = hs.map(function (r) { return '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" rx="12" fill="#000"/>'; }).join('');
+        var rings = hs.map(function (r) { return '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" rx="12" fill="none" stroke="#ffd76a" stroke-width="3"/>'; }).join('');
+        dim.innerHTML = '<defs><mask id="tutmask"><rect width="' + W + '" height="' + H + '" fill="#fff"/>' + holes + '</mask></defs><rect width="' + W + '" height="' + H + '" fill="rgba(3,6,8,.66)" mask="url(#tutmask)"/>' + rings;
+      }
     }
     // 說明框放在牌桌中央空區，避開亮著的地方；有對話框時放最上面
     var bw = box.offsetWidth, bh = box.offsetHeight, tb = UI.sRect($('table')), C = UI.center || { x0: 0, x1: tb.w, y0: 0, y1: tb.h };
@@ -10038,7 +10154,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var r = { x: x, y: cands[i], w: bw, h: bh };
       if (!hs.some(function (h) { return overlap(r, h); })) { y = cands[i]; break; }
     }
-    box.style.left = Math.round(x) + 'px'; box.style.top = Math.round(Math.max(6, y)) + 'px';
+    var lx = Math.round(x), ly = Math.round(Math.max(6, y)), posKey = lx + ',' + ly;
+    if (posKey !== lastBoxPos) { lastBoxPos = posKey; box.style.left = lx + 'px'; box.style.top = ly + 'px'; }
   }
   function head(run) {
     return '<div class="tb-head"><b>教學 ' + run.L.code + '</b>　' + run.L.title +
@@ -10047,10 +10164,13 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function showBox(html, spots, auto) {
     box.innerHTML = html; box.classList.remove('hidden');
     curSpots = spots || []; curAuto = !!auto;
+    lastDimKey = ''; lastBoxPos = '';
     draw();
-    clearInterval(timer); timer = setInterval(draw, 250);
+    if (UI.fitSoon) UI.fitSoon();
+    clearInterval(timer); timer = setInterval(draw, 500);
   }
-  function hideBox() { clearInterval(timer); timer = 0; if (box) { box.classList.add('hidden'); box._next = null; } if (dim) dim.classList.add('hidden'); }
+  function hideBox() { clearInterval(timer); timer = 0; lastDimKey = ''; lastBoxPos = ''; if (box) { box.classList.add('hidden'); box._next = null; } if (dim) dim.classList.add('hidden'); }
+  T.onVis = function () { if (timer && !document.hidden) draw(); };
   view.say = function (run, st, req, g) {
     return new Promise(function (resolve) {
       var showHand = st.show && req && req.type === 'main';
@@ -10153,6 +10273,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
       '<h3 class="cl-ch">第三章　回合流程與響應時機</h3>' + chBtns('3') +
       '<h3 class="cl-ch">第四章　響應進階與畢業考</h3>' + chBtns('4') + '</div>';
     pl.classList.remove('hidden');
+    if (UI.fitSoon) UI.fitSoon();
   };
   T.closeList = function () { var pl = $('cardlist'); if (pl) pl.classList.add('hidden'); };
   // 從卡牌一覽開始一關：正在進行一般牌局時先確認
@@ -10175,7 +10296,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   var UI = S.UI, V = window.FSView, Main = S.Main = { game: null };
   function $(id) { return document.getElementById(id); }
   var KEY = 'fs-html-settings';
-  var set = { players: 5, markers: 1, roles: 1, agents: 1, start: 'random', speed: 1.3, vol: 0.5, voice: 0.8, voiceKeep: 0.8, ai: 'standard', mute: false, poyiMine: false, speedV2: false };   // voice＝語音音量（0＝關）   // 電腦反應預設 1.3 秒（使用者 2026-11-26）
+  var set = { players: 5, markers: 1, roles: 1, agents: 1, start: 'random', speed: 1.3, vol: 0.5, voice: 0.8, voiceKeep: 0.8, ai: 'standard', mute: false, poyiMine: false, speedV2: false };   // voice＝語音音量（0＝關）
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 不能存就算了 */ } }
   function load() {
@@ -10215,13 +10336,21 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var mt = '♪ 音樂：' + (set.mute ? '關' : '開');
     $('btn-mute').textContent = mt; $('btn-mute2').textContent = mt;
     $('chk-poyimine').checked = !!set.poyiMine;
-    var a = $('bgm'); a.volume = Math.max(0, Math.min(1, +set.vol)); a.muted = !!set.mute;
+    var a = $('bgm');
+    a.volume = Math.max(0, Math.min(1, +set.vol));
+    a.muted = !!set.mute;
+    if (set.mute || !(a.volume > 0)) a.pause();   // 靜音或音量為 0 時真正暫停，避免持續解碼耗電
     UI.speed = +set.speed; UI.poyiMine = !!set.poyiMine;
   }
-  // 背景音樂只在牌桌上播（使用者 2026-11-25：入場後再聽，遊戲結束時停止）
+  // 背景音樂只在牌桌上播（使用者 2026-11-25：入場後再聽，遊戲結束時停止）；延遲掛載 src 減少開機解碼耗電
+  function ensureBgm() { var a = $('bgm'); if (a && !a.src && a.dataset.src) a.src = S.asset(a.dataset.src); return a; }
   function inGame() { return !!Main.game && !Main.game.result && !$('game').classList.contains('hidden'); }
-  function tryPlay() { var a = $('bgm'); if (!set.mute && a.paused && inGame()) { var p = a.play(); if (p && p.catch) p.catch(function () {}); } }
-  function stopBgm() { var a = $('bgm'); a.pause(); try { a.currentTime = 0; } catch (e) { /* 還沒載入 */ } }
+  function tryPlay() {
+    if (document.hidden || set.mute || !(+set.vol > 0) || !inGame()) return;
+    var a = ensureBgm();
+    if (a && a.paused) { var p = a.play(); if (p && p.catch) p.catch(function () {}); }
+  }
+  function stopBgm() { var a = $('bgm'); if (!a) return; a.pause(); try { if (a.readyState > 0) a.currentTime = 0; } catch (e) { /* 還沒載入 */ } }
   // 結算音效：使用者 2026-11-26 指定新神殺的 audio/system/win.ogg、lose.ogg（轉成 MP3 放在 assets/audio，iPhone 也能播；單檔版內嵌）。只播一次
   var sfx = {};
   function sfxEl(kind) {
@@ -10230,6 +10359,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   }
   // iPhone：音效要先在使用者點擊時播過一次（靜音），之後遊戲結束時才准自己播
   function primeSfx() {
+    if (set.mute || !(+set.vol > 0)) return;
     ['win', 'lose'].forEach(function (k) {
       var a = sfxEl(k); if (a._primed) return; a._primed = true;
       a.muted = true; var p = a.play();
@@ -10244,8 +10374,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
     a.muted = false; a.volume = Math.min(1, +set.vol);
     var p = a.play(); if (p && p.catch) p.catch(function () { synth(kind); });   // 瀏覽器不准播時，改用程式合成的
   }
-  // 備用：程式合成的短旋律（勝利＝上行大三和弦；失敗＝下行、落在低音小三和弦）
-  var actx = null;
+  // 備用：程式合成的短旋律（勝利＝上行大三和弦；失敗＝下行、落在低音小三和弦）；僅實際使用時建立 AudioContext 並於播畢後自動休眠
+  var actx = null, actxTimer = 0;
   function audioCtx() {
     if (!actx) { var C = window.AudioContext || window.webkitAudioContext; if (!C) return null; try { actx = new C(); } catch (e) { return null; } }
     if (actx.state === 'suspended' && actx.resume) actx.resume().catch(function () {});
@@ -10269,8 +10399,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
       [392, 349.23, 311.13, 293.66].forEach(function (f, i) { note(f, i * 0.26, 0.45, 'triangle', 0.4); });
       [130.81, 155.56, 196].forEach(function (f) { note(f, 1.05, 1.5, 'sine', 0.35); });
     }
+    clearTimeout(actxTimer);
+    actxTimer = setTimeout(function () { if (actx && actx.state === 'running' && actx.suspend) actx.suspend().catch(function () {}); }, 2800);
   }
-  Main.musicStart = function () { audioCtx(); primeSfx(); if (UI.primeVoice) UI.primeVoice(); stopBgm(); tryPlay(); };   // 進牌桌（開局、再來一局、教學關）：從頭播
+  Main.musicStart = function () { primeSfx(); if (UI.primeVoice && +set.voice > 0) UI.primeVoice(); stopBgm(); tryPlay(); };   // 進牌桌（開局、再來一局、教學關）：從頭播
   Main.endMusic = function (kind) { stopBgm(); stinger(kind); };       // 遊戲結束：停背景音樂，播一次結算音效
 
   function show(which) {
@@ -10356,8 +10488,27 @@ var FS = globalThis.FS || (globalThis.FS = {});
       [{ label: '知道了', cls: 'primary', value: true }]);
   }
 
+  function onVis() {
+    var hid = !!document.hidden;
+    document.documentElement.classList.toggle('bg-paused', hid);
+    if (hid) {
+      var a = $('bgm'); if (a && !a.paused) a.pause();
+      if (UI.pauseVoice) UI.pauseVoice();
+      if (actx && actx.state === 'running' && actx.suspend) actx.suspend().catch(function () {});
+    } else {
+      tryPlay();
+      if (S.Tut && S.Tut.onVis) S.Tut.onVis();
+    }
+  }
+  document.addEventListener('visibilitychange', onVis);
+  window.addEventListener('pagehide', function () {
+    document.documentElement.classList.add('bg-paused');
+    var a = $('bgm'); if (a && !a.paused) a.pause();
+    if (UI.pauseVoice) UI.pauseVoice();
+    if (actx && actx.state === 'running' && actx.suspend) actx.suspend().catch(function () {});
+  });
+
   document.addEventListener('DOMContentLoaded', function () {
-    var bgm = $('bgm'); if (bgm.dataset.src) bgm.src = S.asset(bgm.dataset.src);   // 離線單檔版：背景音樂從內嵌資料播放
     load();
     seg('opt-players', 'players', Number); seg('opt-markers', 'markers', Number); seg('opt-roles', 'roles', Number); seg('opt-agents', 'agents', Number); seg('opt-start', 'start', String); seg('opt-ai', 'ai', String);
     $('opt-speed').addEventListener('input', function () { set.speed = +this.value; save(); refresh(); });
@@ -10390,9 +10541,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
     refresh(); show('menu');
     UI.bindTips(); UI.loadEmblems(); UI.preloadArt();
     // 第一次點擊：手機（可全螢幕的瀏覽器）進全螢幕並鎖橫向。背景音樂要進牌桌才播
-    var first = function () { audioCtx(); primeSfx(); if (V.mob && V.canFull && !V.standalone) V.goFull(); };
+    var first = function () { primeSfx(); if (V.mob && V.canFull && !V.standalone) V.goFull(); };
     document.addEventListener('pointerdown', first, { once: true });
-    V.onfit = function () { if (UI.game) { UI.layoutSeats(); UI.renderHand(); var t = UI.game.transit; if (t && t.card && t.holder != null) UI.refreshTransit(t.holder); } };
+    V.onfit = function () { UI._fitGen = (UI._fitGen || 0) + 1; if (UI.game) { UI.layoutSeats(); UI.renderHand(); var t = UI.game.transit; if (t && t.card && t.holder != null) UI.refreshTransit(t.holder); } if (UI.fitSoon) UI.fitSoon(); };
     V.fit();
   });
   window.addEventListener('error', function (ev) { if (Main.game) Main.error(ev.error || ev.message); });
