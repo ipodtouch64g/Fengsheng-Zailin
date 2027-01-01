@@ -511,6 +511,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (!g || g.result || p.revealed || (g.know[UI.me] && g.know[UI.me].ident[seat])) return;
     if (UI._noteShut && UI._noteShut.seat === seat && Date.now() - UI._noteShut.t < 350) return;   // 剛按同一格關掉
     UI.closeNote();
+    if (UI.closeCampHint) UI.closeCampHint();
     var box = el('div', 'notepick'); box.id = 'notepick';
     box.innerHTML = '<div class="np-title">陣營筆記：' + esc(p.name) + '</div>';
     [['jun', '軍情'], ['qian', '潛伏'], ['te', '特工'], ['', '不確定']].forEach(function (x) {
@@ -532,6 +533,111 @@ var FS = globalThis.FS || (globalThis.FS = {});
   UI.closeNote = function () {
     var b = $('notepick'); if (b && b.parentNode) b.parentNode.removeChild(b);
     if (UI._noteOut) { document.removeEventListener('pointerdown', UI._noteOut, true); UI._noteOut = null; }
+  };
+
+  // 陣營機率提示：點自己玩家欄的「陣營筆記」格，即時顯示依公開線索與自身可見情報推演出的各人陣營機率（絕不偷看底牌）
+  var CH_ICO = '<svg class="ch-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1.8v3.4M12 18.8v3.4M1.8 12h3.4M18.8 12h3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  function buildCampHintHTML(g) {
+    var snap = S.Recorder && S.Recorder.getBeliefs ? S.Recorder.getBeliefs(g, UI.me) : null;
+    if (!snap) return '';
+    var p = snap.pool || {}, poolParts = [];
+    if (p.qian) poolParts.push('<span class="ch-pool-item qian">潛伏 ' + p.qian + '</span>');
+    if (p.jun) poolParts.push('<span class="ch-pool-item jun">軍情 ' + p.jun + '</span>');
+    if (p.te) poolParts.push('<span class="ch-pool-item te">特工 ' + p.te + '</span>');
+    var rowsHtml = snap.rows.map(function (row) {
+      var pl = g.players[row.seat], rv = UI.roleView ? UI.roleView(pl) : null;
+      var rName = rv && rv.known && S.RoleById && S.RoleById[rv.id] ? S.RoleById[rv.id].name : '';
+      var pr = row.probs, maxP = Math.max(pr.qian, pr.jun, snap.hasTe ? pr.te : -1);
+      var bar = '<div class="ch-bar" aria-hidden="true">' +
+        (pr.qian > 0 ? '<i class="ch-seg qian" style="width:' + pr.qian + '%"></i>' : '') +
+        (pr.jun > 0 ? '<i class="ch-seg jun" style="width:' + pr.jun + '%"></i>' : '') +
+        (snap.hasTe && pr.te > 0 ? '<i class="ch-seg te" style="width:' + pr.te + '%"></i>' : '') +
+        '</div>';
+      var nums;
+      if (row.confirmed) {
+        var cname = (S.CAMP && S.CAMP[row.confirmed]) || row.confirmed;
+        nums = '<div class="ch-nums"><span class="ch-sure ' + row.confirmed + '">' + cname + ' 100%<i>' + (row.deduced ? '推斷' : '確認') + '</i></span></div>';
+      } else {
+        nums = '<div class="ch-nums">' +
+          '<span class="ch-p qian' + (pr.qian === maxP && pr.qian > 0 ? ' top' : '') + '">潛 <b>' + pr.qian + '%</b></span>' +
+          '<span class="ch-p jun' + (pr.jun === maxP && pr.jun > 0 ? ' top' : '') + '">軍 <b>' + pr.jun + '%</b></span>' +
+          (snap.hasTe ? '<span class="ch-p te' + (pr.te === maxP && pr.te > 0 ? ' top' : '') + '">特 <b>' + pr.te + '%</b></span>' : '') +
+          '</div>';
+      }
+      return '<div class="ch-row' + (row.alive ? '' : ' dead') + '" data-seat="' + row.seat + '">' +
+        '<div class="ch-who"><span class="ch-seat">' + (row.seat + 1) + '號</span><b>' + esc(row.name) + '</b>' +
+        (rName ? '<small class="ch-role">' + esc(rName) + '</small>' : '') +
+        (row.alive ? '' : '<em class="ch-dead">陣亡</em>') + '</div>' +
+        bar + nums + '</div>';
+    }).join('');
+    var leg = '<div class="ch-leg"><span class="ch-lg qian"><i></i>潛伏</span><span class="ch-lg jun"><i></i>軍情</span>' +
+      (snap.hasTe ? '<span class="ch-lg te"><i></i>特工</span>' : '') + '</div>';
+    return '<div class="ch-head"><div class="ch-ttl">' + CH_ICO + '<span>陣營機率提示</span></div>' +
+      '<div class="ch-pool">' + poolParts.join('<span class="ch-dot">·</span>') + '</div>' +
+      '<button type="button" class="ch-close" title="關閉" aria-label="關閉">✕</button></div>' +
+      leg + '<div class="ch-list">' + rowsHtml + '</div>' +
+      '<div class="ch-foot">依場上公開線索與你可見情報推演（不偷看底牌）</div>';
+  }
+  function positionCampHint(box, anchor) {
+    var sf = V.safe || { t: 0, r: 0, b: 0, l: 0 };
+    var padX = 12, padY = 10;
+    var minX = (sf.l || 0) + padX, maxX = V.W - (sf.r || 0) - box.offsetWidth - padX;
+    var minY = (sf.t || 0) + padY, maxY = V.H - (sf.b || 0) - box.offsetHeight - padY;
+    var r = anchor ? UI.sRect(anchor) : null;
+    var x = r ? (r.x + r.w / 2 - box.offsetWidth * 0.45) : (V.W - box.offsetWidth) / 2;
+    var y = r ? (r.y - box.offsetHeight - 14) : (V.H - box.offsetHeight) / 2;
+    x = Math.max(minX, Math.min(Math.max(minX, maxX), x));
+    y = Math.max(minY, Math.min(Math.max(minY, maxY), y));
+    box.style.left = Math.round(x) + 'px';
+    box.style.top = Math.round(y) + 'px';
+  }
+  UI.openCampHint = function (anchor) {
+    var g = UI.game;
+    if (!g) return;
+    UI.closeNote();
+    UI.closeCampHint();
+    var box = el('div', 'camphint' + (g.pool && g.pool.te ? '' : ' no-te')); box.id = 'camphint';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', '陣營機率提示');
+    box.innerHTML = buildCampHintHTML(g);
+    box.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (ev.target.closest && ev.target.closest('.ch-close')) UI.closeCampHint();
+    });
+    $('stage').appendChild(box);
+    UI._campHintAnchor = anchor || document.querySelector('#me .me-hint-btn');
+    if (UI._campHintAnchor) UI._campHintAnchor.classList.add('on');
+    positionCampHint(box, UI._campHintAnchor);
+    setTimeout(function () {
+      UI._campHintOut = function (ev) {
+        if (box.contains(ev.target)) return;
+        if (ev.target.closest && ev.target.closest('.me-hint-btn, .mynote-tile')) {
+          UI._campHintShut = Date.now();
+        }
+        UI.closeCampHint();
+      };
+      UI._campHintKey = function (ev) { if (ev.key === 'Escape') UI.closeCampHint(); };
+      document.addEventListener('pointerdown', UI._campHintOut, true);
+      document.addEventListener('keydown', UI._campHintKey, true);
+    }, 0);
+  };
+  UI.toggleCampHint = function (anchor) {
+    if ($('camphint')) { UI.closeCampHint(); return; }
+    if (UI._campHintShut && Date.now() - UI._campHintShut < 350) return;
+    UI.openCampHint(anchor);
+  };
+  UI.refreshCampHint = function () {
+    var box = $('camphint'), g = UI.game;
+    if (!box || !g) return;
+    box.classList.toggle('no-te', !(g.pool && g.pool.te));
+    box.innerHTML = buildCampHintHTML(g);
+    positionCampHint(box, UI._campHintAnchor);
+  };
+  UI.closeCampHint = function () {
+    var b = $('camphint'); if (b && b.parentNode) b.parentNode.removeChild(b);
+    if (UI._campHintAnchor) { UI._campHintAnchor.classList.remove('on'); UI._campHintAnchor = null; }
+    if (UI._campHintOut) { document.removeEventListener('pointerdown', UI._campHintOut, true); UI._campHintOut = null; }
+    if (UI._campHintKey) { document.removeEventListener('keydown', UI._campHintKey, true); UI._campHintKey = null; }
   };
   UI.alert = function (html, label) { return UI.modal(html, [{ label: label || '知道了', cls: 'primary', value: true }]); };
   function fullImg(c) { return '<img class="full" src="' + S.asset('assets/cards/full/' + pad(c.id) + '.webp') + '" alt="">'; }

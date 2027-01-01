@@ -126,6 +126,16 @@ test('Core game data tables (Cards, Roles, Skills, Guides, Tutorials, Constants)
   assert.equal(n.Roles.length, 25, 'Expected 25 roles');
   assert.deepEqual(Object.keys(n.RoleById).sort(), Object.keys(o.RoleById).sort());
 
+  // Verify lightweight lazy GuideMeta matches full FS.Guide 100%
+  assert.deepEqual(Object.keys(n.GuideMeta).sort(), Object.keys(n.Guide).sort(), 'GuideMeta role keys must match full Guide');
+  for (const [id, gm] of Object.entries(n.GuideMeta)) {
+    assert.equal(gm.pos, n.Guide[id].pos, `GuideMeta[${id}].pos mismatch`);
+    assert.equal(gm.stars, n.Guide[id].stars, `GuideMeta[${id}].stars mismatch`);
+  }
+  for (const [k, nm] of Object.entries(n.GuidePosNames)) {
+    assert.equal(nm, n.GuidePos[k].name, `GuidePosNames[${k}] mismatch`);
+  }
+
   assert.equal(n.Tut.lessons.length, o.Tut.lessons.length, 'Tutorial lesson count must match');
   for (let i = 0; i < o.Tut.lessons.length; i++) {
     const ol = o.Tut.lessons[i];

@@ -187,7 +187,7 @@
 #modal .box:has(> table) .opts { border-color: #a28a5d66; }
 
 /* 中央選牌與即時訊息使用同一組金屬邊線，保留各自的點選範圍。 */
-#gridpick, #notepick, #tip, #toast {
+#gridpick, #notepick, #camphint, #tip, #toast {
   color: var(--dialog-ivory);
   background: var(--dialog-surface);
   border: 1px solid #ad9568;
@@ -218,6 +218,237 @@
 #notepick .np-row:hover { background: #96865b38; border-color: #ac9368; }
 #notepick .np-row.on { background: #8b79484a; border-color: #d8b979; box-shadow: inset 3px 0 #d8b979; }
 #notepick .np-q { color: #e6cf9a; border-color: #b49b6c; }
+
+/* 陣營機率提示浮層（與 #notepick / #modal .box 同源墨綠銅線 Art Deco 風格） */
+#camphint {
+  position: absolute;
+  z-index: 120;
+  width: min(600px, calc(100% - 24px));
+  max-height: calc(100% - 20px);
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  border-color: #c8b27c;
+  font-size: .94em;
+}
+#camphint .ch-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 13px;
+  background: linear-gradient(90deg, #142a24, #354d3f, #172c26);
+  border-bottom: 3px double #a58e62;
+}
+#camphint .ch-ttl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #f7e6c0;
+  font: 800 1.05em/1.2 var(--dialog-display);
+  letter-spacing: .09em;
+  white-space: nowrap;
+}
+#camphint .ch-ico {
+  width: 1.15em;
+  height: 1.15em;
+  color: #e0c995;
+  flex: 0 0 auto;
+}
+#camphint .ch-pool {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: .82em;
+  font-weight: 700;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+#camphint .ch-pool-item.qian { color: #ff9c93; }
+#camphint .ch-pool-item.jun { color: #95c3ff; }
+#camphint .ch-pool-item.te { color: #8ae7a4; }
+#camphint .ch-dot { color: #8f7e5b; }
+#camphint .ch-close {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #a58e6288;
+  border-radius: 2px;
+  background: #10201c;
+  color: #e6d3a5;
+  font-size: .88em;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+#camphint .ch-close:hover {
+  background: #2b4439;
+  border-color: #dfbf7b;
+  color: #fff3d2;
+}
+#camphint .ch-leg {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 13px 5px;
+  font-size: .78em;
+  color: #cfc4a8;
+  border-bottom: 1px solid #a58e6238;
+}
+#camphint .ch-lg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#camphint .ch-lg i {
+  display: inline-block;
+  width: 11px;
+  height: 8px;
+  border-radius: 1px;
+  box-shadow: inset 0 0 0 1px #ffffff30;
+}
+#camphint .ch-lg.qian i { background: #bf4444; }
+#camphint .ch-lg.jun i { background: #3f76ad; }
+#camphint .ch-lg.te i { background: #3d8e5c; }
+#camphint .ch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  overflow-y: auto;
+  scrollbar-color: #a18a62 #182b25;
+}
+#camphint .ch-row {
+  display: grid;
+  grid-template-columns: minmax(144px, 1fr) 152px minmax(11.4em, auto);
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid #bca47028;
+  border-radius: 2px;
+  background: #9cbba010;
+}
+#camphint.no-te .ch-row {
+  grid-template-columns: minmax(144px, 1fr) 172px minmax(7.8em, auto);
+}
+#camphint .ch-row.dead {
+  opacity: .72;
+  background: #0a14127a;
+}
+#camphint .ch-who {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#camphint .ch-seat {
+  flex: 0 0 auto;
+  color: #cbb582;
+  font-size: .78em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#camphint .ch-who b {
+  color: #f6edd8;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#camphint .ch-role {
+  color: #d6c59c;
+  font-size: .78em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#camphint .ch-dead {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border: 1px solid #b5575280;
+  border-radius: 2px;
+  color: #ff9c94;
+  background: #4e1b1b66;
+  font-style: normal;
+  font-size: .7em;
+  font-weight: 700;
+}
+#camphint .ch-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #091512;
+  border: 1px solid #8f7c5670;
+  box-shadow: inset 0 1px 2px #0008;
+}
+#camphint .ch-seg {
+  display: block;
+  height: 100%;
+  transition: width .22s ease;
+}
+#camphint .ch-seg.qian { background: linear-gradient(180deg, #cf4e4d, #963033); }
+#camphint .ch-seg.jun { background: linear-gradient(180deg, #4b86be, #2e557d); }
+#camphint .ch-seg.te { background: linear-gradient(180deg, #47a36a, #2c7048); }
+#camphint .ch-nums {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: .82em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#camphint .ch-p {
+  color: #b7beb5;
+  opacity: .76;
+}
+#camphint .ch-p b {
+  display: inline-block;
+  min-width: 2.35em;
+  text-align: right;
+  font-weight: 700;
+}
+#camphint .ch-p.qian { color: #f2a199; }
+#camphint .ch-p.jun { color: #9bc4f7; }
+#camphint .ch-p.te { color: #8ee0a6; }
+#camphint .ch-p.top { opacity: 1; }
+#camphint .ch-p.top b { font-weight: 900; text-decoration: underline; text-underline-offset: 2px; }
+#camphint .ch-sure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 2px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  border: 1px solid #c8b27c70;
+}
+#camphint .ch-sure.qian { color: #ffd4d0; background: #8c2c3066; border-color: #d6676790; }
+#camphint .ch-sure.jun { color: #d5e9ff; background: #2c578466; border-color: #6ea5de90; }
+#camphint .ch-sure.te { color: #d2f9dd; background: #286a4366; border-color: #6bc98a90; }
+#camphint .ch-sure i {
+  font-style: normal;
+  font-size: .8em;
+  padding: 0 4px;
+  border-radius: 1px;
+  background: #0c191688;
+  color: #f0dfb9;
+}
+#camphint .ch-foot {
+  padding: 5px 12px 6px;
+  border-top: 1px solid #a58e6238;
+  color: #b7c2b3;
+  font-size: .74em;
+  letter-spacing: .03em;
+  text-align: center;
+}
+
 #tip { width: 620px; padding: 17px; gap: 19px; }
 #tip .tt { color: #f7dfac; font-family: var(--dialog-display); letter-spacing: .07em; }
 #tip .tg { color: #faf6ec; border-radius: 2px; background-color: #3d5049; box-shadow: inset 0 0 0 1px #fff3; }
@@ -333,8 +564,11 @@ html.mob #idintro .ib-wrap { width: min(850px, 65%); }
 html.mob #idintro .ib-plain { width: auto; }
 html.mob #idintro .ib-win { font-size: 1.65em; }
 html.mob #dirpick .dp-center { gap: 5px; padding: 6px 18px; }
+html.mob #camphint { width: min(650px, calc(100% - 24px)); font-size: .96em; }
+html.mob #camphint .ch-close { width: 34px; height: 34px; }
+html.mob #camphint .ch-row { padding: 6px 11px; gap: 10px; }
 
-:is(#modal, #gridpick, #notepick, #dirpick) button:focus-visible {
+:is(#modal, #gridpick, #notepick, #camphint, #dirpick) button:focus-visible {
   outline: 3px solid #ffdc84;
   outline-offset: 3px;
 }

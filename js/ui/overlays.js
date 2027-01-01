@@ -5,7 +5,21 @@ var FS = globalThis.FS || (globalThis.FS = {});
   var UI = S.UI, V = window.FSView, U = UI._;
   var $ = U.$, el = U.el, esc = U.esc, tagName = U.tagName, coverOk = U.coverOk;
 
-  // ---------- 角色攻略（黃色「！」鈕，使用者 2026-11-23 指定；文字在 js/guide.js）----------
+  // 輕量攻略中繼資料（僅定位與星數，約 0.6 KB）：選角卡、提示框與「！」鈕可立即顯示，完整攻略文字（22 KB）於點擊時按需載入
+  S.GuidePosNames = { atk: '攻擊型', ctl: '操控型', info: '資訊型', res: '資源型', def: '防守型' };
+  S.GuideMeta = {
+    daili: { pos: 'atk', stars: 2 }, shashou: { pos: 'atk', stars: 2 }, huangque: { pos: 'atk', stars: 3 }, xiangshui: { pos: 'atk', stars: 3 },
+    xiaomage: { pos: 'atk', stars: 4 }, heimeigui: { pos: 'atk', stars: 4 }, laojin: { pos: 'atk', stars: 4 }, daofeng: { pos: 'atk', stars: 5 },
+    emeifeng: { pos: 'ctl', stars: 2 }, qibai: { pos: 'ctl', stars: 2 }, xiaobai: { pos: 'ctl', stars: 2 }, laoqiang: { pos: 'ctl', stars: 3 },
+    guaidao: { pos: 'ctl', stars: 5 }, chuzhang: { pos: 'ctl', stars: 5 }, fuermosi: { pos: 'info', stars: 2 }, yidianyuan: { pos: 'info', stars: 3 },
+    liujie: { pos: 'info', stars: 3 }, gangtie: { pos: 'res', stars: 3 }, fuping: { pos: 'res', stars: 3 }, lifu: { pos: 'res', stars: 3 },
+    dameinv: { pos: 'res', stars: 4 }, fushe: { pos: 'res', stars: 4 }, beileimao: { pos: 'def', stars: 1 }, shanling: { pos: 'def', stars: 3 },
+    laogui: { pos: 'def', stars: 5 }
+  };
+  UI.guideInfo = function (id) { return (S.Guide && S.Guide[id]) || (S.GuideMeta && S.GuideMeta[id]) || null; };
+  UI.guidePosName = function (pos) { return (S.GuidePos && S.GuidePos[pos] && S.GuidePos[pos].name) || (S.GuidePosNames && S.GuidePosNames[pos]) || ''; };
+
+  // ---------- 角色攻略（黃色「！」鈕，使用者 2026-11-23 指定；文字在 js/data/guides.js，按需載入）----------
   // 開啟方式：選角色卡、牌桌上看得到的角色圖、自己的任務欄右上的「！」，以及主選單／遊戲選單的「角色攻略」。
   // 別人面朝下的角色沒有「！」（看不到是誰）；致命香水蓋著的角色只有自己打開時才顯示。
   UI.guideBtn = function (id, cls, extra) {
@@ -71,6 +85,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
   UI.openGuide = function (id, o) {
     o = o || {};
     UI.hideTip();
+    if (!S.Guide) {
+      if (S.Main && S.Main.ensureGuides) {
+        S.Main.ensureGuides().then(function () { if (S.Guide) UI.openGuide(id, o); }).catch(function () {});
+      }
+      return;
+    }
     var ov = $('guide');
     if (!ov) { ov = el('div', 'hidden'); ov.id = 'guide'; $('stage').appendChild(ov); }
     ov.className = '';

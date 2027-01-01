@@ -71,7 +71,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var players = g.players.slice();
     players[seat] = shadowMe;
     shadow.players = players;
-    var mems = (g.aiMem || []).map(function (x, i) { return i === seat ? cloneMem(mem) : cloneMem(x); });
+    // AI 決策只讀寫 g.aiMem[me.seat]，不需深拷貝其餘電腦座位的記憶物件
+    var mems = new Array(g.players.length);
+    mems[seat] = cloneMem(mem);
     shadow.aiMem = mems;
     return { g: shadow, me: shadowMe };
   }
@@ -653,6 +655,24 @@ var FS = globalThis.FS || (globalThis.FS = {});
     };
   }
 
+  function roundTo100(raw, hasTe) {
+    var keys = hasTe ? ['qian', 'jun', 'te'] : ['qian', 'jun'];
+    var sum = 0;
+    for (var i = 0; i < keys.length; i++) sum += Math.max(0, raw[keys[i]] || 0);
+    if (sum <= 0) return hasTe ? { qian: 34, jun: 33, te: 33 } : { qian: 50, jun: 50, te: 0 };
+    var out = { qian: 0, jun: 0, te: 0 }, rems = [], total = 0;
+    for (var j = 0; j < keys.length; j++) {
+      var k = keys[j], exact = (Math.max(0, raw[k] || 0) / sum) * 100, fl = Math.floor(exact);
+      out[k] = fl; total += fl;
+      rems.push({ k: k, r: exact - fl });
+    }
+    rems.sort(function (a, b) { return b.r - a.r; });
+    for (var t = 0; total < 100 && t < rems.length; t++) { out[rems[t].k]++; total++; }
+    return out;
+  }
+
+  function clampProb(x, lo, hi) { return x < lo ? lo : (x > hi ? hi : x); }
+
   var idSeq = 0;
 
   var Recorder = S.Recorder = {
@@ -660,6 +680,35 @@ var FS = globalThis.FS || (globalThis.FS = {});
     lastMatchId: null,
     fmtCard: fmtCard,
     fmtCardShort: fmtCardShort,
+
+    // 取得場上各玩家的公平陣營機率推演（僅用公開事件＋人類合法可見資訊，絕不偷看未公開底牌）
+    getBeliefs: function (g, humanSeat) {
+      if (!g || !g.players) return null;
+      if (typeof g._getBeliefs === 'function') return g._getBeliefs();
+      // 備援（如教學關未掛載 Recorder）：依公開陣營池與已確認身分做精確組合先驗
+      var hs = humanSeat != null ? humanSeat : (g.opts && g.opts.humanSeat >= 0 ? g.opts.humanSeat : 0);
+      var pool = g.pool || { qian: 0, jun: 0, te: 0 }, hasTe = !!(pool.te > 0);
+      var knownCnt = { qian: 0, jun: 0, te: 0 }, conf = {};
+      g.players.forEach(function (pl) {
+        var c = (pl.seat === hs || pl.revealed || g.result) ? pl.identity
+          : (g.know && g.know[hs] && g.know[hs].ident && g.know[hs].ident[pl.seat]) || null;
+        if (c) { conf[pl.seat] = c; knownCnt[c] = (knownCnt[c] || 0) + 1; }
+      });
+      var rQ = Math.max(0, (pool.qian || 0) - knownCnt.qian);
+      var rJ = Math.max(0, (pool.jun || 0) - knownCnt.jun);
+      var rT = Math.max(0, (pool.te || 0) - knownCnt.te);
+      var rSum = Math.max(1, rQ + rJ + rT);
+      var rows = [];
+      g.players.forEach(function (pl) {
+        if (pl.seat === hs) return;
+        var c = conf[pl.seat] || null;
+        var probs = c
+          ? { qian: c === 'qian' ? 100 : 0, jun: c === 'jun' ? 100 : 0, te: c === 'te' ? 100 : 0 }
+          : roundTo100({ qian: rQ / rSum, jun: rJ / rSum, te: rT / rSum }, hasTe);
+        rows.push({ seat: pl.seat, name: pl.name, alive: !!pl.alive, confirmed: c, deduced: false, probs: probs });
+      });
+      return { pool: Object.assign({}, pool), hasTe: hasTe, humanSeat: hs, rows: rows };
+    },
 
     attach: function (g, opts) {
       opts = opts || {};
@@ -699,6 +748,126 @@ var FS = globalThis.FS || (globalThis.FS = {});
       // 建立專屬人類座位的「專家 AI 獨立記憶」（僅觀察人類合法可見事件，完全不碰活體 g.aiMem）
       var shadowHuman = Object.assign({}, hp, { aiLevel: 'expert' });
       var expertHumanMem = S.AI && S.AI.newMem ? S.AI.newMem(g, shadowHuman) : null;
+      // 觀察事件複用單一原型委派影子物件，避免每個事件都新建 shadow 與深拷貝全場 aiMem 造成 GC 壓力
+      var constHalf = function () { return 0.5; };
+      var obsMe = Object.create(hp);
+      obsMe.aiLevel = 'expert';
+      var obsPlayers = g.players.slice();
+      obsPlayers[humanSeat] = obsMe;
+      var obsMems = new Array(g.players.length);
+      obsMems[humanSeat] = expertHumanMem;
+      var obsGame = Object.create(g);
+      obsGame.rand = constHalf;
+      obsGame.players = obsPlayers;
+      obsGame.aiMem = obsMems;
+
+      // 當人類是特工時，額外維護一個公平的虛擬「紅藍旁觀者」（虛擬座位在 N 號不參與牌桌互動），
+      // 以便在特工視角也能準確推演場上潛伏 vs 軍情機率，且絕不受人類自身特工行動干擾
+      var rbMe = null, rbMem = null, rbGame = null;
+      if (hp.identity === 'te' && S.AI && S.AI.newMem) {
+        var vSeat = g.players.length;
+        rbMe = Object.create(hp);
+        rbMe.seat = vSeat;
+        rbMe.identity = 'qian';
+        rbMe.aiLevel = 'expert';
+        var rbInit = Math.log(Math.max(0.5, (g.pool && g.pool.qian) || 1) / Math.max(0.5, (g.pool && g.pool.jun) || 1));
+        rbMem = { L: g.players.map(function () { return rbInit; }), sure: {}, once: { turn: -1, map: {} }, intent: null, ver: 0 };
+        rbMem.L[humanSeat] = 0;
+        var rbMems = new Array(vSeat + 1);
+        rbMems[vSeat] = rbMem;
+        rbGame = Object.create(g);
+        rbGame.rand = constHalf;
+        rbGame.pool = { qian: ((g.pool && g.pool.qian) || 0) + 1, jun: (g.pool && g.pool.jun) || 0, te: Math.max(0, ((g.pool && g.pool.te) || 0) - 1) };
+        rbGame.aiMem = rbMems;
+      }
+
+      g._getBeliefs = function () {
+        var pool = g.pool || { qian: 0, jun: 0, te: 0 }, hasTe = !!(pool.te > 0);
+        var myCamp = hp.identity, enCamp = myCamp === 'qian' ? 'jun' : 'qian';
+        var knownCnt = { qian: 0, jun: 0, te: 0 }, conf = {};
+        g.players.forEach(function (pl) {
+          var isMe = pl.seat === humanSeat;
+          var c = (isMe || pl.revealed || g.result) ? pl.identity
+            : ((g.know && g.know[humanSeat] && g.know[humanSeat].ident && g.know[humanSeat].ident[pl.seat]) ||
+              (expertHumanMem && expertHumanMem.ident && expertHumanMem.ident[pl.seat]) || null);
+          if (c) { conf[pl.seat] = c; knownCnt[c] = (knownCnt[c] || 0) + 1; }
+        });
+        var remQ = Math.max(0, (pool.qian || 0) - knownCnt.qian);
+        var remJ = Math.max(0, (pool.jun || 0) - knownCnt.jun);
+        var remT = Math.max(0, (pool.te || 0) - knownCnt.te);
+        var remSum = remQ + remJ + remT;
+        var onlyCamp = (remQ > 0 ? 1 : 0) + (remJ > 0 ? 1 : 0) + (remT > 0 ? 1 : 0) === 1
+          ? (remQ > 0 ? 'qian' : (remJ > 0 ? 'jun' : 'te')) : null;
+        var rows = [];
+        g.players.forEach(function (pl) {
+          if (pl.seat === humanSeat) return;
+          var c = conf[pl.seat] || null, deduced = false;
+          var probs;
+          if (c) {
+            probs = { qian: c === 'qian' ? 100 : 0, jun: c === 'jun' ? 100 : 0, te: c === 'te' ? 100 : 0 };
+          } else if (onlyCamp) {
+            c = onlyCamp; deduced = true;
+            probs = { qian: c === 'qian' ? 100 : 0, jun: c === 'jun' ? 100 : 0, te: c === 'te' ? 100 : 0 };
+          } else if (!expertHumanMem || !S.AI || remSum <= 0) {
+            var dSum = Math.max(1, remSum);
+            probs = roundTo100({ qian: remQ / dSum, jun: remJ / dSum, te: remT / dSum }, hasTe);
+          } else if (myCamp === 'te') {
+            var pTe = 0;
+            if (hasTe && remT > 0) {
+              var rawTe = remT / remSum;
+              var xEv = expertHumanMem.xiaobaiEvidence && expertHumanMem.xiaobaiEvidence[pl.seat];
+              var teEv = expertHumanMem.teEv && expertHumanMem.teEv[pl.seat];
+              var totEv = (xEv || 0) + (teEv || 0);
+              if (totEv && rawTe > 0 && rawTe < 1) {
+                var od = (rawTe / (1 - rawTe)) * Math.pow(2, totEv);
+                rawTe = od / (1 + od);
+              }
+              pTe = clampProb(rawTe, 0.01, 0.95);
+            }
+            var qShare = rbMem
+              ? (rbMem.sure[pl.seat] === true ? 0.98 : (rbMem.sure[pl.seat] === false ? 0.02 : (1 / (1 + Math.exp(-rbMem.L[pl.seat])))))
+              : (remQ / Math.max(1, remQ + remJ));
+            var pQ = remQ === 0 ? 0 : (remJ === 0 ? (1 - pTe) : (1 - pTe) * qShare);
+            var pJ = remJ === 0 ? 0 : (remQ === 0 ? (1 - pTe) : (1 - pTe) * (1 - qShare));
+            probs = roundTo100({ qian: pQ, jun: pJ, te: pTe }, hasTe);
+          } else {
+            var remMine = myCamp === 'qian' ? remQ : remJ;
+            var remEn = enCamp === 'qian' ? remQ : remJ;
+            var sureFlag = expertHumanMem.sure[pl.seat];
+            if (sureFlag === true && remMine > 0) {
+              c = myCamp; deduced = true;
+              probs = { qian: c === 'qian' ? 100 : 0, jun: c === 'jun' ? 100 : 0, te: 0 };
+            } else {
+              var pMine = (sureFlag === false || remMine === 0) ? 0 : clampProb(S.AI.pAlly(obsGame, obsMe, pl.seat), 0.01, 0.99);
+              var pTe2 = 0;
+              if (hasTe && remT > 0) {
+                var rawTe2 = (S.R && S.R.pTeDef) ? S.R.pTeDef(obsGame, obsMe, pl) : ((1 - pMine) * remT / Math.max(1, remT + remEn));
+                pTe2 = clampProb(rawTe2, 0.01, 0.95);
+              }
+              var pEn = 0;
+              if (sureFlag === false && remT === 0 && remEn > 0) {
+                c = enCamp; deduced = true; pMine = 0; pTe2 = 0; pEn = 1;
+              } else if (sureFlag === false && remEn === 0 && remT > 0) {
+                c = 'te'; deduced = true; pMine = 0; pEn = 0; pTe2 = 1;
+              } else if (remEn === 0) {
+                pEn = 0;
+              } else if (pMine + pTe2 >= 0.99) {
+                var sc = 0.98 / (pMine + pTe2);
+                pMine *= sc; pTe2 *= sc; pEn = 0.02;
+              } else {
+                pEn = 1 - pMine - pTe2;
+              }
+              var raw = { qian: 0, jun: 0, te: pTe2 };
+              raw[myCamp] = pMine;
+              raw[enCamp] = pEn;
+              probs = c ? { qian: c === 'qian' ? 100 : 0, jun: c === 'jun' ? 100 : 0, te: c === 'te' ? 100 : 0 } : roundTo100(raw, hasTe);
+            }
+          }
+          rows.push({ seat: pl.seat, name: pl.name, alive: !!pl.alive, confirmed: c, deduced: deduced, probs: probs });
+        });
+        return { pool: Object.assign({}, pool), hasTe: hasTe, humanSeat: humanSeat, rows: rows };
+      };
+
       var humanTurnActions = [];
       var pendingSendDec = null;   // 等待本回合情報接收結果，事後回填上帝視角結果
       var pendingArriveDec = null;
@@ -814,6 +983,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
             // 執行原本的人類操作（回傳值原封不動）
             var humanAns = await origCtrl.ask(game, p, req);
 
+            // 若該響應點被介面過濾器靜默跳過（玩家畫面上未出現按鈕），不誤記為人類決策分歧
+            if (req.type === 'respond' && Array.isArray(req.shown) && req.shown.length === 0) {
+              return humanAns;
+            }
+
             try {
               var humanText = formatDecision(game, req, humanAns);
               var agreed = expertText == null ? true : (normAnswer(req, humanAns) === normAnswer(req, expertAns));
@@ -863,13 +1037,19 @@ var FS = globalThis.FS || (globalThis.FS = {});
       // 訂閱所有引擎事件
       g.on(function (type, d) {
         if (finished) return;
-        // 同步更新人類獨立專家 AI 記憶（只讀公開＋人類合法可見資訊）
-        if (expertHumanMem && S.AI && S.AI.obs && S.AI.obs[type] && hp.alive) {
+        // 同步更新人類獨立專家 AI 記憶（只讀公開＋人類合法可見資訊；複用影子物件零額外 GC 配置）
+        if (expertHumanMem && S.AI && S.AI.obs && S.AI.obs[type]) {
           try {
-            var sg = makeShadowGame(g, humanSeat, expertHumanMem);
-            // 直接傳入真實 expertHumanMem 以累積整個對局的合法貝氏信念
-            sg.g.aiMem[humanSeat] = expertHumanMem;
-            S.AI.obs[type](sg.g, sg.me, expertHumanMem, d);
+            S.AI.obs[type](obsGame, obsMe, expertHumanMem, d);
+            if (rbMem) {
+              S.AI.obs[type](rbGame, rbMe, rbMem, d);
+              if (type === 'learn' && d && d.seat === humanSeat && d.about != null) {
+                rbMem.sure[d.about] = (d.identity === 'qian');
+                rbMem.ver = (rbMem.ver || 0) + 1;
+              }
+              rbMem.L[humanSeat] = 0;
+              delete rbMem.sure[humanSeat];
+            }
           } catch (e) {}
         }
 

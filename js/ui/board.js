@@ -126,9 +126,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
     r.skills.forEach(function (x) {
       h += '<div class="rsk"><b>' + x.name + tagName(x.tag) + '</b>' + esc(x.text) + (x.tag ? '<span class="rsk-n">' + (x.tag === 'hide' ? '暴露（面朝上）時才能用，用了會隱藏角色' : '隱藏（面朝下）時才能用，用了會暴露角色') + '</span>' : '') + '</div>';
     });
-    h += '<div class="th">機密任務（身分是特工時的勝利條件）：' + esc(S.R.missionPlain(id)) + (S.Guide && S.Guide[id] ? '　難度 ' + UI.starsHTML(S.Guide[id].stars) : '') + '</div>';
+    var gi = UI.guideInfo ? UI.guideInfo(id) : (S.Guide && S.Guide[id]);
+    h += '<div class="th">機密任務（身分是特工時的勝利條件）：' + esc(S.R.missionPlain(id)) + (gi ? '　難度 ' + UI.starsHTML(gi.stars) : '') + '</div>';
     if (S.MISSION_PLAIN[id]) h += '<div class="th mis-card">卡面：' + esc(r.mission) + (S.MISSION_DUAL[id] ? '（' + S.DUAL_NOTE + '）' : '') + '</div>';
-    if (S.Guide && S.Guide[id]) h += '<div class="th gb-hint"><b class="gb-dot">！</b>點' + (p ? '角色圖' : '牌') + '右上角的黃色「！」看攻略：定位、技能白話、任務難度、常見問題</div>';
+    if (gi) h += '<div class="th gb-hint"><b class="gb-dot">！</b>點' + (p ? '角色圖' : '牌') + '右上角的黃色「！」看攻略：定位、技能白話、任務難度、常見問題</div>';
     if (!r.ready) h += '<div class="th">這個角色還沒做好，暫時不會發到牌桌上。</div>';
     return h + '</div>';
   };
@@ -173,7 +174,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var tip = 'r' + p.seat;
     if (av.dataset.tip !== tip) av.dataset.tip = tip;
     var gb = fe ? fe.gb : av.querySelector('.gbtn');   // 看得到是哪位角色才有「！」攻略鈕
-    if (r && S.Guide && S.Guide[r.id]) {
+    var hasGuide = r && (UI.guideInfo ? UI.guideInfo(r.id) : (S.Guide && S.Guide[r.id]));
+    if (hasGuide) {
       if (!gb || gb.dataset.guide !== r.id) {
         if (gb) gb.parentNode.removeChild(gb);
         av.insertAdjacentHTML('beforeend', UI.guideBtn(r.id, 'gb-frame'));
@@ -201,15 +203,55 @@ var FS = globalThis.FS || (globalThis.FS = {});
     });
   };
   var BAN = UI.banners = { jun: false, qian: false, te: false };
-  // 素材預先載入：僅保留已暖機 URL 字串（不強留 Image 物件以利平板釋放離屏貼圖記憶體）；
-  // 主選單只預載介面必用圖，進入對局後再依本局出場角色與閒置切片溫和載入卡面。
-  var WARMED = UI._warmed = {};
-  function warmImg(u) {
-    if (!u || WARMED[u] || S.SINGLE) return;
-    WARMED[u] = 1;
-    var im = new Image();
-    im.decoding = 'async';
-    im.src = u;
+  // 素材預載與解碼：87 張卡面（共 931 KB）＋ 26 張角色圖（共 471 KB）於開機即平行預載並呼叫 img.decode()，
+  // 並將已解碼的 Image 保留於 UI._decoded（約 18 MB），確保 iPad/iPhone Safari 抽牌與出牌瞬間 0 網路請求、0 解碼閃白。
+  var WARMED = UI._warmed = {};   // 1＝排隊中、2＝已開始載入／解碼
+  var DECODED = UI._decoded = {};
+  var warmQ = [], warmActive = 0, WARM_CONCURRENCY = 12;
+  function loadOneImg(u) {
+    return new Promise(function (resolve) {
+      var settled = false, fin = function () { if (!settled) { settled = true; resolve(); } };
+      var im = new Image();
+      im.decoding = 'async';
+      DECODED[u] = im;
+      var done = function () {
+        if (im.decode) im.decode().then(fin, fin);
+        else fin();
+      };
+      im.onload = done;
+      im.onerror = fin;
+      im.src = u;
+      if (im.complete && im.naturalWidth > 0) done();
+    });
+  }
+  function startWarm(src) {
+    WARMED[src] = 2;
+    warmActive++;
+    loadOneImg(src).then(function () { warmActive--; pumpWarm(); });
+  }
+  function pumpWarm() {
+    while (warmActive < WARM_CONCURRENCY && warmQ.length) {
+      var u = warmQ.shift();
+      if (WARMED[u] === 2) continue;
+      startWarm(u);
+    }
+  }
+  function warmImg(u, urgent) {
+    if (!u || S.SINGLE) return;
+    var src = S.asset(u);
+    if (!src || WARMED[src] === 2) return;
+    if (urgent) {
+      // 進牌桌時手牌與出場角色直接插隊（即使原本排在佇列後方也立刻先抓）
+      if (WARMED[src] === 1) {
+        var qi = warmQ.indexOf(src);
+        if (qi >= 0) warmQ.splice(qi, 1);
+      }
+      startWarm(src);
+    } else if (!WARMED[src]) {
+      WARMED[src] = 1;
+      warmQ.push(src);
+      pumpWarm();
+    }
   }
   UI.preloadArt = function () {
     if (UI._preloaded || S.SINGLE) return;   // 離線單檔版：素材都已經在檔案裡，不用預先讀
@@ -217,17 +259,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var uiUrls = ['btn_gold', 'btn_red', 'btn_blue', 'btn_green', 'btn_purple', 'btn_brown', 'mark_lock', 'mark_see', 'mark_tiger', 'flag_jun', 'flag_qian', 'flag_te', 'panel_me',
       'emblem_jun', 'emblem_qian', 'emblem_te', 'divider_wave', 'agent-01', 'agent-02', 'agent-03', 'agent-04', 'agent-05', 'agent-06']
       .map(function (n) { return 'assets/ui/' + n + '.webp'; }).concat(['assets/cards/back.webp', 'assets/roles/back.webp']);
-    uiUrls.forEach(warmImg);
-    // 閒置時分批暖機 87 張卡面（不強留 Image 物件），避免出牌飛行動畫途中才解碼造成卡頓或白牌
-    var idx = 0, list = S.Cards || [];
-    var defer = window.requestIdleCallback || function (fn) { return setTimeout(fn, 200); };
-    function chunk() {
-      if (document.hidden) { setTimeout(chunk, 1000); return; }
-      var end = Math.min(list.length, idx + 16);
-      for (; idx < end; idx++) warmImg('assets/cards/full/' + pad(list[idx].id) + '.webp');
-      if (idx < list.length) defer(chunk);
+    uiUrls.forEach(function (u) { warmImg(u, false); });
+    // 牌面不可懶載入：開機立即平行預載＋解碼全部 87 張卡面與 25 位角色圖，避免抽牌時才載入
+    var cards = S.Cards || [];
+    for (var i = 0; i < cards.length; i++) warmImg('assets/cards/full/' + pad(cards[i].id) + '.webp', false);
+    var roles = S.Roles || [];
+    for (var r = 0; r < roles.length; r++) {
+      var rImg = S.R && S.R.img ? S.R.img(roles[r].id) : null;
+      if (rImg) warmImg(rImg, false);
     }
-    setTimeout(function () { defer(chunk); }, 700);
   };
   UI.preloadMatchArt = function (g) {
     if (S.SINGLE || !g) return;
@@ -235,11 +275,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
     g.players.forEach(function (p) {
       if (p.role && !seenRoles[p.role] && S.R && S.R.img(p.role)) {
         seenRoles[p.role] = 1;
-        warmImg(S.R.img(p.role));
+        warmImg(S.R.img(p.role), true);
       }
     });
     var me = g.players[UI.me];
-    if (me && me.hand) me.hand.forEach(function (c) { warmImg('assets/cards/full/' + pad(c.id) + '.webp'); });
+    if (me && me.hand) me.hand.forEach(function (c) { warmImg('assets/cards/full/' + pad(c.id) + '.webp', true); });
+    if (g.deck) {
+      for (var i = g.deck.length - 1, lim = Math.max(0, g.deck.length - 16); i >= lim; i--) {
+        warmImg('assets/cards/full/' + pad(g.deck[i].id) + '.webp', true);
+      }
+    }
   };
   // 開場的身分橫幅動畫（只給玩家自己看；電腦本來就只知道自己的身分，這只是畫面）。
   // auto＝6.5 秒後自動關閉；點一下也可以提早關。點自己玩家欄的徽章可以再看一次（不自動關）。
@@ -295,7 +340,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
         var myTile = function (cls, title) { return '<div class="st ' + cls + '" title="' + title + '"><b></b></div>'; };
         f.innerHTML = '<div class="me-art"></div><div class="idb me-flag" title="點一下再看一次你的身分"></div>' + av +
           '<div class="me-status"><i></i><span></span></div><div class="stats">' + myTile('hand', '手牌數') + myTile('r', '紅色（潛伏）情報，雙色也算') + myTile('b', '藍色（軍情）情報，雙色也算') +
-          myTile('k', '假情報：三張就死亡') + '<div class="st mynote-tile" title="你的陣營"></div></div><div class="me-note"></div><div class="slots me-slots"></div>' + SENDMARK + '<div class="pcu"></div>';
+          myTile('k', '假情報：三張就死亡') + '<div class="st mynote-tile" title="陣營機率提示"></div></div><button type="button" class="me-hint-btn" title="陣營機率提示（點擊查看各玩家陣營機率）" aria-label="陣營機率提示"></button><div class="me-note"></div><div class="slots me-slots"></div>' + SENDMARK + '<div class="pcu"></div>';
       } else f.innerHTML = '<div class="turnring"></div>' + av + stats + '<div class="slots"></div>' + SENDMARK;
       var sil = f.querySelector('.sil');
       if (sil) sil.style.filter = 'hue-rotate(' + (p.seat * 47) + 'deg)';
@@ -541,7 +586,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
       ntHtml = '<div><b class="camp-' + p.identity + '">' + S.CAMP[p.identity] + '</b>・目標：' + GOAL[p.identity] + '</div>' + warn;
     } else if (p.identity === 'te' || p.role === 'xiangshui') {
       var gid = p.role === 'xiangshui' ? (coverOk(p) ? p.flags.covered : 'xiangshui') : p.role;   // 「！」看任務那個角色的攻略（香水看蓋著的那張；還沒揭曉時看香水自己）
-      var mg = gid && S.Guide && S.Guide[gid] ? UI.guideBtn(gid, 'gb-mis', ' data-focus="mission"') : '';
+      var mgInfo = gid && (UI.guideInfo ? UI.guideInfo(gid) : (S.Guide && S.Guide[gid]));
+      var mg = mgInfo ? UI.guideBtn(gid, 'gb-mis', ' data-focus="mission"') : '';
       var mt = p.role ? misShort(p) : '（沒有角色）';
       var head = p.identity === 'te' ? '<b class="camp-te">特工</b>：' : '';
       ntHtml = '<div class="mis-line"><span class="mis' + (mt.length > 30 ? ' long' : '') + '">' + head + esc(mt) + mg + '</span></div>' + warn;
@@ -576,15 +622,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (p.identity === 'te') lines.push('另一個勝法：存有六張真情報（雙色只算一張）。');
     var art = id ? S.R.fullImg(id) : null;
     h = (art ? '<img src="' + art + '" alt="">' : '<div class="rtip-ph back">？</div>') + '<div class="mt-body"><div class="tt">' + title + '</div>';
+    var gi = id && (UI.guideInfo ? UI.guideInfo(id) : (S.Guide && S.Guide[id]));
     if (!id) h += '<div class="mt-main">' + (p.flags.covered ? '還沒揭曉：看完絕密任務的說明框才會顯示。' : '開局會抽一張角色牌蓋著，它的任務就是你的絕密任務。') + '</div>';
     else {
       var r = S.RoleById[id];
-      h += '<div class="mt-role">' + r.name + (S.Guide && S.Guide[id] ? '　難度 ' + UI.starsHTML(S.Guide[id].stars) : '') + '</div><div class="mt-main">' + esc(S.R.missionPlain(id)) + '</div>';
+      h += '<div class="mt-role">' + r.name + (gi ? '　難度 ' + UI.starsHTML(gi.stars) : '') + '</div><div class="mt-main">' + esc(S.R.missionPlain(id)) + '</div>';
       if (S.MISSION_DUAL[id]) h += '<div class="mt-sub">' + S.DUAL_NOTE + '。</div>';
       if (S.MISSION_PLAIN[id]) h += '<div class="mt-card">卡面：' + esc(r.mission) + '</div>';
     }
     h += lines.map(function (x) { return '<div class="mt-sub">' + x + '</div>'; }).join('');
-    if (id && S.Guide && S.Guide[id]) h += '<div class="mt-sub gb-hint">點任務旁的黃色「！」看 ' + S.RoleById[id].name + ' 的攻略</div>';
+    if (gi) h += '<div class="mt-sub gb-hint">點任務旁的黃色「！」看 ' + S.RoleById[id].name + ' 的攻略</div>';
     return h + '</div>';
   };
   // 自己的「已獲情報數」：紅 3 格、雙色 2 格、藍 3 格、黑 2 格；超過格數時最後一格寫 ×張數
@@ -605,11 +652,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
     });
     sl.innerHTML = html;
   };
-  UI.renderFrames = function () { UI.game.players.forEach(UI.updateFrame); };
+  UI.renderFrames = function () { UI.game.players.forEach(UI.updateFrame); if (UI.refreshCampHint) UI.refreshCampHint(); };
   UI.onFrameClick = function (seat, ev) {
     var g = UI.game, chip = ev.target.closest ? ev.target.closest('.chip') : null;
     if (UI.suppressClick) return;
     if (seat === UI.me && !UI.tgt && ev.target.closest && ev.target.closest('.idb')) { UI.showIdentity(g.players[UI.me].identity, false); return; }
+    if (seat === UI.me && !UI.tgt && ev.target.closest && ev.target.closest('.me-hint-btn, .mynote-tile')) {
+      if (UI.toggleCampHint) UI.toggleCampHint(ev.target.closest('.me-hint-btn') || ev.target.closest('.mynote-tile'));
+      return;
+    }
     if (chip && UI.tgtIntel) {
       var id = +chip.dataset.cid, hit = null;
       UI.tgtIntel.list.forEach(function (o) { if (o.seat === seat && o.cardId === id) hit = o; });

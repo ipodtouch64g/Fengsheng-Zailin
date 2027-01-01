@@ -561,10 +561,16 @@ class BrowserUIParityTests(unittest.TestCase):
             page.click("#btn-history")
             page.wait_for_selector("#history-overlay:not(.hidden) .hs-match", timeout=5000)
 
-            # 4. Open match replay, verify God View vs Player View toggle, stepper, Decisions, Exposure SVG, Export Prompt & Note
+            # 4. Verify IndexedDB stored lightweight summary + gzipped payload, then open match replay lazily
             ui_check = page.evaluate("""async (mid) => {
+              const listed = await FS.HistoryStore.listMatches();
+              const summary = listed.find(x => x.id === mid);
+              const gzExp = await FS.HistoryStore.exportAllGzip();
               document.querySelector('[data-act="open-match"]').click();
-              await new Promise(r => setTimeout(r, 80));
+              for (let w = 0; w < 25; w++) {
+                await new Promise(r => setTimeout(r, 40));
+                if (document.querySelector('#history-overlay .hs-seat')) break;
+              }
               const godHands = document.querySelectorAll('#history-overlay .hs-seat:not(.me) .hs-card-pill:not(.back)').length;
               // Toggle to Player View
               document.querySelector('[data-act="view-mode"][data-val="player"]').click();
@@ -583,10 +589,23 @@ class BrowserUIParityTests(unittest.TestCase):
               const ta = document.getElementById('hs-note-input');
               ta.value = 'E2E 復盤測試筆記';
               document.querySelector('[data-act="save-note"]').click();
-              await new Promise(r => setTimeout(r, 80));
-              const saved = await FS.HistoryStore.getMatch(mid);
+              let saved = null;
+              for (let w = 0; w < 20; w++) {
+                await new Promise(r => setTimeout(r, 50));
+                saved = await FS.HistoryStore.getMatch(mid);
+                if (saved && saved.note === 'E2E 復盤測試筆記') break;
+              }
               const md = FS.PromptExport.buildMarkdown(saved);
+              // Test .json.gz round-trip into real IndexedDB
+              await FS.HistoryStore.clearAll();
+              const impGz = await FS.HistoryStore.importJson(gzExp.bytes);
+              const afterGz = await FS.HistoryStore.getMatch(mid);
               return {
+                summaryLightweight: Boolean(summary && !summary.steps && summary.enc === 'gzip'),
+                rawBytes: summary && summary.rawBytes,
+                gzBytes: summary && summary.gzBytes,
+                gzExportOk: Boolean(gzExp.compressed && gzExp.bytes[0] === 0x1f && gzExp.bytes[1] === 0x8b),
+                gzImportOk: Boolean(impGz.added === 1 && afterGz && afterGz.steps && afterGz.steps.length === saved.steps.length),
                 godHands,
                 playerBacks,
                 hasDecHeader: decTabText.includes('關鍵決策覆盤'),
@@ -596,6 +615,10 @@ class BrowserUIParityTests(unittest.TestCase):
                 promptHasRules: md.includes('遊戲完整規則書') && md.includes('全 15 種功能牌精確效果速查')
               };
             }""", match_id)
+            self.assertTrue(ui_check["summaryLightweight"], f"IndexedDB listMatches must return gzipped lightweight summary: {ui_check}")
+            self.assertLess(ui_check["gzBytes"], ui_check["rawBytes"] / 8, f"Expected >=8x IndexedDB gzip ratio: {ui_check}")
+            self.assertTrue(ui_check["gzExportOk"], f"exportAllGzip must emit valid gzip bytes: {ui_check}")
+            self.assertTrue(ui_check["gzImportOk"], f"importJson must restore .json.gz into IndexedDB: {ui_check}")
             self.assertGreater(ui_check["godHands"], 0, "God View must reveal opponent hand cards")
             self.assertGreater(ui_check["playerBacks"], 0, "Player View must mask opponent hand cards")
             self.assertTrue(ui_check["hasDecHeader"])
@@ -742,6 +765,319 @@ class BrowserUIParityTests(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_10_sw_range_206_lazy_guides_eager_cards_and_prod_bundle(self):
+        """Verify all r11 perf optimizations:
+        1. All 87 card faces & 25 role images are eagerly preloaded & decoded on startup (0 card fetches on draw!)
+           while guides.js remains lazy with full role-pick badges via GuideMeta
+        2. Service Worker splits CODE_CACHE vs persistent ASSET_CACHE, caches audio and slices Range into 206 locally
+        3. Service Worker serves versioned ?v= CSS/JS Cache-First (0 repeat server hits)
+        4. scripts/build-deploy.mjs builds a 3-request minified bundle with full functional & CSS parity
+        """
+        import tempfile
+
+        # 1. Modular app: eager 87-card preload & decode on startup (zero lazy-load on draw) + lazy guides.js
+        ctx, page, errors, _ = self.new_tablet_page("index.html")
+        try:
+            page.wait_for_function(
+                """() => {
+                  const d = window.FS && window.FS.UI && window.FS.UI._decoded;
+                  if (!d) return false;
+                  const cards = Object.keys(d).filter(k => k.includes('assets/cards/full/'));
+                  const roles = Object.keys(d).filter(k => k.includes('assets/roles/'));
+                  return cards.length === 87 && roles.length >= 25 &&
+                    cards.every(k => d[k].complete && d[k].naturalWidth > 0) &&
+                    roles.every(k => d[k].complete && d[k].naturalWidth > 0);
+                }""",
+                timeout=15000,
+            )
+            menu_state = page.evaluate("""() => {
+              const d = window.FS.UI._decoded || {};
+              return {
+                guideLoaded: !!window.FS.Guide,
+                hasGuideMeta: !!(window.FS.GuideMeta && Object.keys(window.FS.GuideMeta).length === 25),
+                decodedCardCount: Object.keys(d).filter(k => k.includes('assets/cards/full/') && d[k].complete && d[k].naturalWidth > 0).length,
+                decodedRoleCount: Object.keys(d).filter(k => k.includes('assets/roles/') && d[k].complete && d[k].naturalWidth > 0).length
+              };
+            }""")
+            self.assertFalse(menu_state["guideLoaded"], "guides.js must be lazy-loaded, not eager on main menu")
+            self.assertTrue(menu_state["hasGuideMeta"], "Lightweight GuideMeta (25 roles) must exist at boot")
+            self.assertEqual(menu_state["decodedCardCount"], 87, "All 87 card faces must be eagerly preloaded & decoded before match start")
+            self.assertGreaterEqual(menu_state["decodedRoleCount"], 25, "All role portraits must be eagerly preloaded & decoded before match start")
+
+            # Track any new card image network fetches after entering the match (must be 0!)
+            draw_card_reqs = []
+            page.on("request", lambda r: draw_card_reqs.append(r.url) if "assets/cards/full/" in r.url else None)
+
+            # Start a roles match BEFORE loading guides.js: role picker must still render pos badges, yellow '!' buttons, and flush portraits
+            page.locator("#btn-start").click()
+            page.wait_for_timeout(600)
+            page.evaluate("""() => {
+              const id = document.getElementById('idintro');
+              if (id && !id.classList.contains('hidden')) id.click();
+            }""")
+            page.wait_for_selector("#modal .rpick", timeout=8000)
+            pick_state = page.evaluate("""() => {
+              const cards = [...document.querySelectorAll('#modal .rph-card.has-art')];
+              const artChecks = cards.map(card => {
+                const art = card.querySelector('.rp-art');
+                const cr = card.getBoundingClientRect(), ar = art ? art.getBoundingClientRect() : null;
+                return ar ? { leftDiff: Math.abs(ar.left - cr.left), rightDiff: Math.abs(ar.right - cr.right), cardH: cr.height } : null;
+              });
+              const posTops = [...document.querySelectorAll('#modal .rp-pos')].map(el => el.getBoundingClientRect().top);
+              return {
+                guideStillLazy: !window.FS.Guide,
+                rpickCount: document.querySelectorAll('#modal .rpick').length,
+                gbtnCount: document.querySelectorAll('#modal .rpick .gbtn').length,
+                posCount: document.querySelectorAll('#modal .rpick .rp-pos .gpos').length,
+                firstPosText: (document.querySelector('#modal .rpick .rp-pos .gpos') || {}).textContent || '',
+                artChecks,
+                posTops
+              };
+            }""")
+            self.assertTrue(pick_state["guideStillLazy"], "guides.js stays unloaded until user actually clicks guide")
+            self.assertGreaterEqual(pick_state["rpickCount"], 3)
+            self.assertEqual(pick_state["gbtnCount"], pick_state["rpickCount"], "Every role pick card must show '!' button")
+            self.assertEqual(pick_state["posCount"], pick_state["rpickCount"], "Every role pick card must show position badge")
+            self.assertTrue(len(pick_state["firstPosText"]) >= 2)
+            base_h = pick_state["artChecks"][0]["cardH"]
+            for ac in pick_state["artChecks"]:
+                self.assertIsNotNone(ac)
+                self.assertLessEqual(ac["leftDiff"], 2.5, f"Role pick portrait left edge misaligned: {ac}")
+                self.assertLessEqual(ac["rightDiff"], 2.5, f"Role pick portrait right edge misaligned (260px vs 330px bug): {ac}")
+                self.assertAlmostEqual(ac["cardH"], base_h, delta=1.5, msg=f"Role pick cards must share equal height: {pick_state['artChecks']}")
+            for pt in pick_state["posTops"]:
+                self.assertAlmostEqual(pt, pick_state["posTops"][0], delta=1.5, msg=f"Role pick position badges must align horizontally: {pick_state['posTops']}")
+
+            # Clicking '!' lazy-loads guides.js and opens the full role guide modal
+            page.locator("#modal .rpick .gbtn").first.click()
+            page.wait_for_selector("#guide:not(.hidden) .ghead", timeout=5000)
+            self.assertTrue(page.evaluate("() => !!window.FS.Guide"), "Clicking '!' must lazy-load FS.Guide")
+            page.locator("#guide .gclose").click()
+
+            # Pick a role and enter table: drawing hand cards must trigger 0 new card network fetches!
+            page.locator("#modal .rpick").first.click()
+            page.wait_for_selector("#hand .card", timeout=8000)
+            self.assertEqual(draw_card_reqs, [], f"Cards must NOT lazy-load when drawn; unexpected fetches: {draw_card_reqs}")
+            self.assertEqual(errors, [])
+        finally:
+            ctx.close()
+
+        # 2 & 3. Production minified bundle + real Service Worker 206 Range & versioned Cache-First test
+        with tempfile.TemporaryDirectory() as tmpdir:
+            subprocess.check_call(
+                ["node", str(REPO_ROOT / "scripts" / "build-deploy.mjs"), tmpdir],
+                cwd=str(REPO_ROOT),
+                stdout=subprocess.DEVNULL,
+            )
+            tmp_path = Path(tmpdir)
+            hits = {}
+            hits_lock = threading.Lock()
+
+            class TrackingHandler(http.server.SimpleHTTPRequestHandler):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, directory=tmpdir, **kwargs)
+
+                def log_message(self, format, *args):
+                    pass
+
+                def do_GET(self):
+                    with hits_lock:
+                        hits[self.path] = hits.get(self.path, 0) + 1
+                    super().do_GET()
+
+            srv = ThreadedHTTPServer(("127.0.0.1", 0), TrackingHandler)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            bundle_url = f"http://127.0.0.1:{port}"
+
+            ctx = self.browser.new_context(
+                viewport={"width": 1024, "height": 768},
+                has_touch=True,
+                is_mobile=False,
+                service_workers="allow",
+                user_agent="Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+            )
+            page = ctx.new_page()
+            errors = []
+            failed_http = []
+            boot_code_reqs = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("response", lambda r: failed_http.append((r.status, r.url)) if r.status >= 400 else None)
+            page.on("request", lambda r: boot_code_reqs.append(r.url) if (".css" in r.url or ".js" in r.url) and "/sw.js" not in r.url else None)
+            try:
+                page.goto(f"{bundle_url}/index.html", wait_until="networkidle")
+                # Core boot must load only the 3 bundled CSS/JS files (app.min.css, viewport.min.js, app.min.js)
+                non_prefetch = [u for u in boot_code_reqs if any(x in u for x in ("app.min.css", "viewport.min.js", "app.min.js"))]
+                self.assertEqual(len(set(non_prefetch)), 3, f"Expected 3 core bundled files, got {boot_code_reqs}")
+
+                # Wait for SW to install & activate, then reload so SW controls the page
+                sw_ready = page.evaluate("""async () => {
+                  const reg = await navigator.serviceWorker.ready;
+                  return !!reg.active;
+                }""")
+                self.assertTrue(sw_ready, "Service Worker must activate on bundled site")
+                page.reload(wait_until="networkidle")
+                controlled = page.evaluate("() => !!navigator.serviceWorker.controller")
+                self.assertTrue(controlled, "Reloaded page must be controlled by Service Worker")
+                cache_names = page.evaluate("() => caches.keys()")
+                self.assertTrue(any("fengsheng-code-" in k for k in cache_names), f"Missing CODE_CACHE in {cache_names}")
+                self.assertTrue(any("fengsheng-assets-" in k for k in cache_names), f"Missing persistent ASSET_CACHE in {cache_names}")
+
+                # Reset server hit counters and verify Range 206 caching for audio + Cache-First for versioned CSS
+                with hits_lock:
+                    hits.clear()
+
+                audio_path = "/assets/voice/male/mode_mi.mp3"
+                disk_bytes = (tmp_path / audio_path.lstrip("/")).read_bytes()
+                total_len = len(disk_bytes)
+
+                range_results = page.evaluate("""async (url) => {
+                  const reqs = ['bytes=0-1', 'bytes=0-1023', 'bytes=-16'];
+                  const out = [];
+                  for (const r of reqs) {
+                    const res = await fetch(url, { headers: { Range: r } });
+                    const buf = new Uint8Array(await res.arrayBuffer());
+                    out.push({
+                      range: r,
+                      status: res.status,
+                      contentRange: res.headers.get('content-range'),
+                      contentLength: res.headers.get('content-length'),
+                      acceptRanges: res.headers.get('accept-ranges'),
+                      bytes: Array.from(buf)
+                    });
+                  }
+                  return out;
+                }""", f"{bundle_url}{audio_path}")
+
+                # All 3 Range fetches must return 206 with exact byte slices, and server was hit AT MOST ONCE!
+                self.assertEqual(range_results[0]["status"], 206)
+                self.assertEqual(range_results[0]["contentRange"], f"bytes 0-1/{total_len}")
+                self.assertEqual(bytes(range_results[0]["bytes"]), disk_bytes[0:2])
+                self.assertEqual(range_results[1]["status"], 206)
+                self.assertEqual(range_results[1]["contentRange"], f"bytes 0-1023/{total_len}")
+                self.assertEqual(bytes(range_results[1]["bytes"]), disk_bytes[0:1024])
+                self.assertEqual(range_results[2]["status"], 206)
+                self.assertEqual(range_results[2]["contentRange"], f"bytes {total_len - 16}-{total_len - 1}/{total_len}")
+                self.assertEqual(bytes(range_results[2]["bytes"]), disk_bytes[-16:])
+
+                with hits_lock:
+                    audio_server_hits = hits.get(audio_path, 0)
+                self.assertEqual(audio_server_hits, 1, f"SW must cache audio after 1st Range request; got {audio_server_hits} server hits")
+
+                # Verify versioned ?v= CSS/JS is Cache-First (0 server hits on subsequent fetches!)
+                ver_css = page.evaluate("() => document.querySelector('link[rel=\"stylesheet\"]').getAttribute('href')")
+                with hits_lock:
+                    hits.clear()
+                css_status = page.evaluate("""async (href) => {
+                  const r1 = await fetch(href);
+                  const r2 = await fetch(href);
+                  return [r1.status, r2.status];
+                }""", ver_css)
+                self.assertEqual(css_status, [200, 200])
+                with hits_lock:
+                    css_server_hits = hits.get("/" + ver_css, 0)
+                self.assertEqual(css_server_hits, 0, f"Versioned CSS ({ver_css}) must serve Cache-First with 0 server hits, got {css_server_hits}")
+
+                # Verify all lazy minified bundles open cleanly (guides.min.js, tutorial.min.js, history.min.js + css)
+                page.locator("#btn-guide").click()
+                page.wait_for_selector("#guide:not(.hidden) .gl-card", timeout=5000)
+                page.locator("#guide .gclose").click()
+
+                page.locator("#btn-cards").click()
+                page.wait_for_selector("#cardlist:not(.hidden)", timeout=5000)
+                page.locator("#cardlist .cl-close").click()
+
+                page.locator("#btn-history").click()
+                page.wait_for_selector("#history-overlay:not(.hidden)", timeout=5000)
+                page.locator('#history-overlay [data-act="close"]').click()
+
+                # Verify starting a game works cleanly on the minified production bundle
+                page.locator("#btn-start").click()
+                page.wait_for_selector("#game:not(.hidden)", timeout=5000)
+                page.wait_for_timeout(400)
+
+                self.assertEqual(failed_http, [], f"HTTP errors in production bundle: {failed_http}")
+                self.assertEqual(errors, [], f"Page errors in production bundle: {errors}")
+            finally:
+                ctx.close()
+                srv.shutdown()
+
+    def test_11_camp_hint_popover_and_tile_hitbox(self):
+        # Verify the baked-in 「陣營筆記」 tile button on #me opens the fair Bayesian #camphint popover cleanly on iPad (8P) & iPhone (5P)
+        cases = [
+            ("ipad_8p", {"width": 1210, "height": 834}, 8, "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"),
+            ("iphone_5p", {"width": 852, "height": 393}, 5, "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"),
+        ]
+        for label, vp, n_players, ua in cases:
+            ctx = self.browser.new_context(viewport=vp, has_touch=True, is_mobile=("iPhone" in ua), user_agent=ua)
+            page = ctx.new_page()
+            errors = []
+            failed_http = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("response", lambda r: failed_http.append((r.status, r.url)) if r.status >= 400 else None)
+            try:
+                page.goto(f"{self.base_url}/index.html", wait_until="networkidle")
+                page.evaluate("""(n) => {
+                  const g = new FS.Game({ players: n, markers: true, roles: false, agents: true, humanSeat: 0, startSeat: 0 });
+                  g.setup();
+                  g.players.forEach(p => { p.ctrl = p.human ? FS.UI.controller : FS.AI.controller; if (!p.human) p.aiLevel = 'expert'; });
+                  FS.AI.attach(g);
+                  FS.Recorder.attach(g, { humanSeat: 0, aiLevel: 'expert', save: false });
+                  FS.Main.game = g;
+                  FS.Main.show('game');
+                  FS.UI.init(g, { humanSeat: 0 });
+                }""", n_players)
+                page.wait_for_selector("#me .me-hint-btn", timeout=4000)
+
+                # Click the 「陣營筆記」 tile button on #me
+                page.locator("#me .me-hint-btn").click()
+                page.wait_for_selector("#camphint", timeout=3000)
+
+                info = page.evaluate("""() => {
+                  const box = document.getElementById('camphint');
+                  const r = box.getBoundingClientRect();
+                  const rows = Array.from(box.querySelectorAll('.ch-row')).map(el => {
+                    const nums = Array.from(el.querySelectorAll('.ch-p b')).map(b => parseInt(b.textContent, 10));
+                    const sure = el.querySelector('.ch-sure');
+                    return { sum: sure ? 100 : nums.reduce((a, b) => a + b, 0), text: el.textContent.trim() };
+                  });
+                  return {
+                    rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
+                    vw: window.innerWidth,
+                    vh: window.innerHeight,
+                    rows,
+                    btnActive: document.querySelector('#me .me-hint-btn').classList.contains('on'),
+                    hasSvgIcon: Boolean(box.querySelector('.ch-ico'))
+                  };
+                }""")
+
+                self.assertTrue(info["btnActive"], f"{label}: button should have .on class while open")
+                self.assertTrue(info["hasSvgIcon"], f"{label}: header should render inline SVG reticle icon")
+                self.assertEqual(len(info["rows"]), n_players - 1, f"{label}: expected {n_players - 1} opponent rows")
+                for row in info["rows"]:
+                    self.assertEqual(row["sum"], 100, f"{label}: row probabilities must sum to 100: {row}")
+                r = info["rect"]
+                self.assertGreaterEqual(r["left"], -1, f"{label}: #camphint clipped left: {r}")
+                self.assertGreaterEqual(r["top"], -1, f"{label}: #camphint clipped top: {r}")
+                self.assertLessEqual(r["right"], info["vw"] + 1, f"{label}: #camphint clipped right: {r} vs {info['vw']}")
+                self.assertLessEqual(r["bottom"], info["vh"] + 1, f"{label}: #camphint clipped bottom: {r} vs {info['vh']}")
+
+                # Close via close button, reopen, then close via Escape
+                page.locator("#camphint .ch-close").click()
+                self.assertEqual(page.locator("#camphint").count(), 0, f"{label}: .ch-close must close popover")
+                page.locator("#me .me-hint-btn").click()
+                page.wait_for_selector("#camphint", timeout=3000)
+                page.keyboard.press("Escape")
+                self.assertEqual(page.locator("#camphint").count(), 0, f"{label}: Escape must close popover")
+
+                self.assertEqual(failed_http, [], f"{label}: HTTP errors: {failed_http}")
+                self.assertEqual(errors, [], f"{label}: page errors: {errors}")
+            finally:
+                ctx.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+

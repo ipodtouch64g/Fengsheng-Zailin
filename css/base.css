@@ -489,7 +489,11 @@ html.mob #btns .btn-opt input { width: 30px; height: 30px; }
 #me .pf.mine .stats { inset: 0; margin: 0; display: block; pointer-events: none; }
 #me .pf.mine .st { position: absolute; top: 33.94%; width: 8.97%; height: 9.94%; display: flex; align-items: center; justify-content: center; background: none; border: 0; box-shadow: none; pointer-events: auto; font-size: 1.45em; font-family: "Noto Serif TC", "Songti TC", "PMingLiU", serif; font-weight: 900; color: #fff6df; text-shadow: 0 2px 4px #000, 0 0 8px rgba(0, 0, 0, .8); line-height: 1; }
 #me .pf.mine .st.hand { left: 32.12%; } #me .pf.mine .st.r { left: 43.12%; } #me .pf.mine .st.b { left: 60.89%; } #me .pf.mine .st.k { left: 72.25%; }
-#me .pf.mine .st.mynote-tile { left: 83.91%; }
+#me .pf.mine .st.mynote-tile { left: 83.91%; pointer-events: none; }
+#me .me-hint-btn { left: 82.6%; top: 16.6%; width: 11.4%; height: 28.8%; padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 3; clip-path: polygon(10% 0, 90% 0, 100% 10%, 100% 90%, 90% 100%, 10% 100%, 0 90%, 0 10%); transition: background .15s, box-shadow .15s; }
+#me .me-hint-btn:hover, #me .me-hint-btn.on { background: rgba(255, 224, 138, .12); box-shadow: inset 0 0 0 2px rgba(243, 210, 132, .68); }
+#me .me-hint-btn:active { background: rgba(255, 224, 138, .22); }
+#me .me-hint-btn:focus-visible { outline: 3px solid #ffdc84; outline-offset: 2px; }
 #me .pf.mine .st.k.warn { color: #ff8478; animation: none; text-shadow: 0 0 8px #ff3a2a, 0 2px 4px #000; }
 #me .emblem.tile { width: 2.6em; height: 2.6em; } #me .idbadge.tile { font-size: .5em; }
 #me .me-dual { left: 51.91%; top: 32.73%; width: 9.45%; height: 11.39%; display: flex; align-items: center; justify-content: center; gap: .3em; font-weight: 900; font-size: 1.2em; color: #f3d9ff; text-shadow: 0 1px 3px #000; }
@@ -580,8 +584,8 @@ html.mob #dash #poyimine input { width: 28px; height: 28px; }
 #tip .rtip-ph.back { font-size: 2em; color: #c8b88f; background: repeating-linear-gradient(45deg, #24302a 0 12px, #1c2621 12px 24px); }
 #modal .box.rolepick { max-width: 1500px; }
 #modal .rp-note { color: #cfd6cf; }
-#modal .rpicks { display: flex; gap: 26px; justify-content: center; margin: 16px 0 8px; flex-wrap: wrap; }
-#modal .rpick { width: 300px; cursor: pointer; border-radius: 12px; transition: transform .15s, box-shadow .15s; }
+#modal .rpicks { display: flex; gap: 26px; justify-content: center; align-items: stretch; margin: 16px 0 8px; flex-wrap: wrap; }
+#modal .rpick { width: 300px; display: flex; flex-direction: column; cursor: pointer; border-radius: 12px; transition: transform .15s, box-shadow .15s; }
 #modal .rpick:hover { transform: translateY(-6px); box-shadow: 0 0 0 3px #e7c46c, 0 10px 28px #000; }
 #modal .rpick img { width: 300px; height: 418px; object-fit: cover; border-radius: 12px; display: block; }
 #modal .rph-card { width: 300px; height: 418px; box-sizing: border-box; padding: 16px 16px 10px; border-radius: 12px; overflow: hidden; text-align: left;
@@ -590,7 +594,7 @@ html.mob #dash #poyimine input { width: 28px; height: 28px; }
 #modal .rph-card > small { display: block; color: #c8b88f; margin: 4px 0 10px; }
 #modal .rph-card p { margin: 8px 0 0; }
 #modal .rph-card p b { color: #ffd76a; margin-right: 4px; }
-#modal .rp-cap { text-align: center; margin-top: 8px; font-weight: 900; font-size: 1.15em; color: #f5e6bf; }
+#modal .rp-cap { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; min-height: 1.55em; text-align: center; margin-top: 8px; font-weight: 900; font-size: 1.15em; color: #f5e6bf; }
 #modal .rp-cap i { font-style: normal; margin-left: 8px; font-size: .75em; padding: 1px 8px; border-radius: 6px; background: #4a3b6e; color: #e6dcff; }
 #modal .rp-st { text-align: left; line-height: 1.6; }
 #prompt .skn { color: #ffd76a; }
@@ -619,8 +623,8 @@ html.mob #modal .rph-card { font-size: 17px; }
 #modal table small.mis { color: #e8d7a2; display: inline-block; max-width: 360px; line-height: 1.35; }
 
 /* 角色頭貼（使用者提供的插圖）：選角色時上面是插圖、下面是技能 */
-#modal .rph-card.has-art { height: auto; min-height: 418px; padding-top: 0; }
-#modal .rph-card .rp-art { display: block; width: calc(100% + 32px); margin: 0 -16px 10px; height: 230px; object-fit: cover; object-position: 50% 25%; border-bottom: 1px solid #8c7b55; }
+#modal .rph-card.has-art { flex: 1 1 auto; height: auto; min-height: 418px; padding-top: 0; }
+#modal .rph-card .rp-art { display: block; width: calc(100% + 32px); margin: 0 -16px 10px; height: 230px; object-fit: cover; object-position: 50% 25%; border-radius: 0; border-bottom: 1px solid #8c7b55; }
 #tip img { object-fit: cover; object-position: 50% 25%; }
 html.mob #modal .rph-card .rp-art { height: 190px; }
 /* 手機版選角色：卡片依內容長高，技能說明不截斷 */
@@ -648,7 +652,7 @@ html.mob #fx .recv-big .rb-cap { font-size: 1.3em; }
 #me .pf.mine .av .gbtn.gb-frame { right: 7px; top: 7px; width: 34px; height: 34px; font-size: 21px; }
 #modal .rpick { position: relative; }
 #modal .rpick .gbtn.gb-card { position: absolute; right: -12px; top: -12px; z-index: 3; width: 46px; height: 46px; font-size: 29px; }
-#modal .rp-pos { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 5px; font-size: .95em; color: #e8dcbc; }
+#modal .rp-pos { flex: 0 0 auto; display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 5px; font-size: .95em; color: #e8dcbc; }
 .gbtn.gb-mis { width: 26px; height: 26px; font-size: 17px; margin-left: 6px; vertical-align: middle; }
 .gstars { white-space: nowrap; letter-spacing: .02em; }
 .gstars i { font-style: normal; color: #5f5a4b; }
@@ -971,7 +975,7 @@ html.mob #modal .box.rolepick .rp-note { margin: 4px 0; font-size: .8em; line-he
 html.mob #modal .rpicks { gap: 18px; margin: 8px 0 4px; flex-wrap: nowrap; }
 html.mob #modal .rpick, html.mob #modal .rph-card { width: 330px; }
 html.mob #modal .rph-card.has-art { min-height: 0; }
-html.mob #modal .rph-card .rp-art { height: 118px; margin-bottom: 6px; }
+html.mob #modal .rph-card .rp-art { width: calc(100% + 32px); height: 118px; margin-bottom: 6px; border-radius: 0; }
 html.mob #modal .rph-card p { margin-top: 5px; line-height: 1.38; }
 html.mob #modal .rp-cap { margin-top: 4px; }
 /* 4. 特工任務：放不下時由 UI.fitText 縮小字（以前第三行被切掉） */
@@ -1083,6 +1087,7 @@ html:not(.mob) #me .pf.mine { font-size: calc(var(--mb) * .062); }
 html:not(.mob) #me .me-art { background: none; border: 0 solid transparent; border-image-source: var(--fsa5); border-image-slice: 316 550 223 550 fill; border-image-width: calc(var(--mb) * 0.581952) 50% calc(var(--mb) * 0.410681) 50%; border-image-repeat: stretch; }
 html:not(.mob) #me .me-flag { top: calc(var(--mb) * .1285); height: calc(var(--mb) * .1988); }
 html:not(.mob) #me .pf.mine .st { top: calc(var(--mb) * .3394); height: calc(var(--mb) * .0994); }
+html:not(.mob) #me .me-hint-btn { top: calc(var(--mb) * .166); height: calc(var(--mb) * .288); }
 html:not(.mob) #me .me-dual { top: calc(var(--mb) * .3273); height: calc(var(--mb) * .1139); }
 html:not(.mob) #me .pf.mine .sendmark { top: calc(var(--mb) * .43); }
 html:not(.mob) #me .pf.mine .av { top: calc(var(--mb) * .2036); bottom: calc(var(--mb) * .3625); height: auto; }
