@@ -227,10 +227,18 @@ var FS = globalThis.FS || (globalThis.FS = {});
 
     var listHTML = filtered.length ? '<div class="hs-list">' + filtered.map(function (m) {
       var me = (m.players || []).find(function (p) { return p.seat === m.humanSeat; }) || {};
-      var decs = (m.decisions || []).filter(function (d) { return d && !d.trivial && d.expertText != null; });
-      var agreed = decs.filter(function (d) { return d.agreed; }).length;
-      var keyCnt = decs.filter(function (d) { return d.severity === 'key' || d.severity === 'blunder'; }).length;
-      var agreeStr = decs.length ? ('專家一致 ' + Math.round((agreed / decs.length) * 100) + '%') : '—';
+      var decTotal, agreed, keyCnt;
+      if (m.decSummary) {
+        decTotal = m.decSummary.total || 0;
+        agreed = m.decSummary.agreed || 0;
+        keyCnt = m.decSummary.keyDivergences || 0;
+      } else {
+        var decs = (m.decisions || []).filter(function (d) { return d && !d.trivial && d.expertText != null; });
+        decTotal = decs.length;
+        agreed = decs.filter(function (d) { return d.agreed; }).length;
+        keyCnt = decs.filter(function (d) { return d.severity === 'key' || d.severity === 'blunder'; }).length;
+      }
+      var agreeStr = decTotal ? ('專家一致 ' + Math.round((agreed / decTotal) * 100) + '%') : '—';
       var avUrl = avatarBgUrl(me.role, m.humanSeat);
       return '<div class="hs-match is-' + esc(m.outcome || 'lose') + '">' +
         '<div class="hs-match-av" style="background-image:url(\'' + esc(avUrl) + '\')"></div>' +
@@ -269,9 +277,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
           '</div>' +
         '</div>' +
         '<div class="hs-top-r">' +
-          '<button type="button" class="hs-btn sm" data-act="export-all">' + ICO.dl + '備份全部 JSON</button>' +
+          '<button type="button" class="hs-btn sm" data-act="export-all">' + ICO.dl + '備份全部</button>' +
           '<button type="button" class="hs-btn sm" data-act="import-trigger">' + ICO.ul + '匯入檔案</button>' +
-          '<input type="file" id="hs-import-file" accept=".json,application/json" style="display:none">' +
+          '<input type="file" id="hs-import-file" accept=".json,.gz,application/json,application/gzip" style="display:none">' +
           '<button type="button" class="hs-btn" data-act="close">' + ICO.close + '關閉</button>' +
         '</div>' +
       '</div>' +
@@ -666,6 +674,26 @@ var FS = globalThis.FS || (globalThis.FS = {});
     }
   }
 
+  function fmtBytes(n) {
+    if (!n || n < 1024) return (n || 0) + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  function loadFullMatch(id) {
+    var rec = state.matches.find(function (x) { return x.id === id; }) || null;
+    if (rec && Array.isArray(rec.steps)) return Promise.resolve(rec);
+    if (S.Recorder && S.Recorder.lastRecord && S.Recorder.lastRecord.id === id && Array.isArray(S.Recorder.lastRecord.steps)) {
+      var lr = S.Recorder.lastRecord;
+      if (rec && typeof rec.note === 'string') lr.note = rec.note;
+      return Promise.resolve(lr);
+    }
+    if (S.HistoryStore && typeof S.HistoryStore.getMatch === 'function') {
+      return S.HistoryStore.getMatch(id).then(function (full) { return full || rec || null; });
+    }
+    return Promise.resolve(rec);
+  }
+
   function onOverlayClick(ev) {
     var btn = ev.target.closest('[data-act]');
     if (!btn) return;
@@ -686,15 +714,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (act === 'toggle-preview') { state.promptExpanded = !state.promptExpanded; render(); return; }
 
     if (act === 'open-match') {
-      var found = state.matches.find(function (x) { return x.id === id; });
-      if (found) {
-        state.selected = found;
+      loadFullMatch(id).then(function (full) {
+        if (!full || !state.open) return;
+        state.selected = full;
         state.tab = 'board';
         state.stepIdx = 0;
         state.godView = true;
         state.promptExpanded = false;
         render();
-      }
+      });
       return;
     }
 
@@ -709,10 +737,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
     }
 
     if (act === 'quick-copy-prompt') {
-      var rec = state.matches.find(function (x) { return x.id === id; });
-      if (rec && S.PromptExport) {
-        var md = S.PromptExport.buildMarkdown(rec);
-        copyText(md).then(function () { flashToast('已複製完整 AI 復盤 Prompt（' + md.length.toLocaleString() + ' 字）'); });
+      if (S.PromptExport) {
+        loadFullMatch(id).then(function (rec) {
+          if (!rec) return;
+          var md = S.PromptExport.buildMarkdown(rec);
+          copyText(md).then(function () { flashToast('已複製完整 AI 復盤 Prompt（' + md.length.toLocaleString() + ' 字）'); });
+        });
       }
       return;
     }
@@ -751,10 +781,20 @@ var FS = globalThis.FS || (globalThis.FS = {});
     }
 
     if (act === 'export-all' && S.HistoryStore) {
-      S.HistoryStore.exportAllJson().then(function (jsonStr) {
-        downloadFile('fengsheng_history_backup_' + new Date().toISOString().slice(0, 10) + '.json', jsonStr, 'application/json;charset=utf-8');
-        flashToast('已匯出全部 ' + state.matches.length + ' 筆戰報檔案');
-      });
+      var dateStr = new Date().toISOString().slice(0, 10);
+      if (typeof S.HistoryStore.exportAllGzip === 'function') {
+        S.HistoryStore.exportAllGzip().then(function (res) {
+          var ext = res.compressed ? '.json.gz' : '.json';
+          var mime = res.compressed ? 'application/gzip' : 'application/json;charset=utf-8';
+          downloadFile('fengsheng_history_backup_' + dateStr + ext, res.bytes, mime);
+          flashToast('已匯出全部 ' + res.count + ' 筆戰報（' + fmtBytes(res.gzBytes) + (res.compressed ? '・Gzip 壓縮' : '') + '）');
+        });
+      } else {
+        S.HistoryStore.exportAllJson().then(function (jsonStr) {
+          downloadFile('fengsheng_history_backup_' + dateStr + '.json', jsonStr, 'application/json;charset=utf-8');
+          flashToast('已匯出全部 ' + state.matches.length + ' 筆戰報檔案');
+        });
+      }
       return;
     }
 
@@ -780,9 +820,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
     }
     if (ev.target && ev.target.id === 'hs-import-file' && ev.target.files && ev.target.files[0]) {
       var f = ev.target.files[0];
+      var inpEl = ev.target;
       var reader = new FileReader();
       reader.onload = function () {
-        S.HistoryStore.importJson(String(reader.result || '')).then(function (res) {
+        var payload = reader.result instanceof ArrayBuffer ? new Uint8Array(reader.result) : String(reader.result || '');
+        S.HistoryStore.importJson(payload).then(function (res) {
           flashToast('匯入成功：新增 ' + res.added + ' 筆、更新 ' + res.updated + ' 筆');
           return S.HistoryStore.listMatches();
         }).then(function (list) {
@@ -790,9 +832,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
           render();
         }).catch(function (err) {
           flashToast('匯入失敗：' + (err && err.message || err));
+        }).then(function () {
+          inpEl.value = '';
         });
       };
-      reader.readAsText(f);
+      reader.readAsArrayBuffer(f);
     }
   }
 
@@ -804,24 +848,26 @@ var FS = globalThis.FS || (globalThis.FS = {});
       return loader.then(function (list) {
         state.matches = list || [];
         if (matchId) {
-          var found = state.matches.find(function (x) { return x.id === matchId; });
-          if (!found && S.Recorder && S.Recorder.lastRecord && S.Recorder.lastRecord.id === matchId) {
-            found = S.Recorder.lastRecord;
-            state.matches.unshift(found);
+          var inList = state.matches.find(function (x) { return x.id === matchId; });
+          if (!inList && S.Recorder && S.Recorder.lastRecord && S.Recorder.lastRecord.id === matchId) {
+            state.matches.unshift(S.Recorder.lastRecord);
           }
-          state.selected = found || null;
-          state.tab = 'board';
-          state.stepIdx = 0;
-          state.godView = true;
-          state.promptExpanded = false;
-        } else {
-          state.selected = null;
+          return loadFullMatch(matchId).then(function (full) {
+            state.selected = full || null;
+            state.tab = 'board';
+            state.stepIdx = 0;
+            state.godView = true;
+            state.promptExpanded = false;
+            render();
+          });
         }
+        state.selected = null;
         render();
       });
     },
     close: function () {
       state.open = false;
+      state.selected = null;
       if (overlay) overlay.classList.add('hidden');
     }
   };

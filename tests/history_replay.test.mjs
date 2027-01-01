@@ -93,26 +93,75 @@ test('FS.Recorder captures steps, Expert AI decisions, identity exposure curve, 
   assert.ok(nonTrivial.length >= 1, 'Expected at least 1 non-trivial human decision');
   assert.ok(nonTrivial.some((d) => typeof d.expertText === 'string' && d.expertText.length > 0), 'Expected Expert AI advice');
 
-  // Verify HistoryStore CRUD, stats, JSON export/import
+  // Verify HistoryStore gzip split-store CRUD, lightweight summaries, stats parity, .json & .json.gz export/import
+  assert.equal(FS.HistoryStore.MAX_RECORDS, 500);
   await FS.HistoryStore.saveMatch(rec);
   const listed = await FS.HistoryStore.listMatches();
   assert.equal(listed.length, 1);
   assert.equal(listed[0].id, rec.id);
+  assert.equal(listed[0].steps, undefined, 'listMatches() must return lightweight summaries without steps');
+  assert.equal(listed[0].decisions, undefined, 'listMatches() must return lightweight summaries without decisions');
+  assert.equal(listed[0].enc, 'gzip', 'Stored payload must use native gzip compression');
+  assert.ok(listed[0].rawBytes > 20000, `Expected non-trivial raw payload, got ${listed[0].rawBytes}`);
+  assert.ok(listed[0].gzBytes < listed[0].rawBytes / 8, `Expected >=8x gzip compression (${listed[0].rawBytes} -> ${listed[0].gzBytes})`);
 
   await FS.HistoryStore.updateNote(rec.id, '第3回合應保留識破');
   const reloaded = await FS.HistoryStore.getMatch(rec.id);
   assert.equal(reloaded.note, '第3回合應保留識破');
+  assert.equal(reloaded.steps.length, rec.steps.length, 'getMatch() must faithfully gunzip all steps');
+  assert.equal(reloaded.decisions.length, rec.decisions.length, 'getMatch() must faithfully gunzip all decisions');
+  assert.equal(reloaded.exposure.length, rec.exposure.length, 'getMatch() must faithfully gunzip all exposure points');
 
+  // Stats computed from lightweight summaries must match stats from full records
   const stats = FS.HistoryStore.computeStats(listed);
+  const fullStats = FS.HistoryStore.computeStats([reloaded]);
+  assert.deepEqual(JSON.parse(JSON.stringify(stats)), JSON.parse(JSON.stringify(fullStats)));
   assert.equal(stats.total, 1);
   assert.ok(stats.byRole.length >= 1);
 
+  // Plain JSON backup import (legacy compatibility)
   const backupJson = await FS.HistoryStore.exportAllJson();
   await FS.HistoryStore.clearAll();
   assert.equal((await FS.HistoryStore.listMatches()).length, 0);
   const imp = await FS.HistoryStore.importJson(backupJson);
   assert.equal(imp.added, 1);
   assert.equal(imp.total, 1);
+
+  // Gzipped .json.gz backup export & import round-trip
+  const gzBackup = await FS.HistoryStore.exportAllGzip();
+  assert.equal(gzBackup.compressed, true);
+  assert.equal(gzBackup.bytes[0], 0x1f);
+  assert.equal(gzBackup.bytes[1], 0x8b);
+  assert.ok(gzBackup.gzBytes < gzBackup.rawBytes / 8, `Expected >=8x backup gzip (${gzBackup.rawBytes} -> ${gzBackup.gzBytes})`);
+  await FS.HistoryStore.clearAll();
+  const impGz = await FS.HistoryStore.importJson(gzBackup.bytes);
+  assert.equal(impGz.added, 1);
+  assert.equal(impGz.total, 1);
+  const afterGz = await FS.HistoryStore.getMatch(rec.id);
+  assert.equal(afterGz.steps.length, rec.steps.length);
+  assert.equal(afterGz.note, '第3回合應保留識破');
+
+  // Verify MAX_RECORDS = 500 cap prunes oldest entries cleanly
+  await FS.HistoryStore.clearAll();
+  for (let i = 0; i < 505; i++) {
+    await FS.HistoryStore.saveMatch({
+      id: `cap_${i}`,
+      ts: 1700000000000 + i,
+      outcome: 'win',
+      turns: 5,
+      humanSeat: 0,
+      players: [{ seat: 0, identity: 'jun', alive: true }],
+      steps: [{ i: 0, turn: 1, pub: 'x', god: 'x', snap: { players: [] } }],
+      decisions: [],
+      exposure: []
+    });
+  }
+  const capped = await FS.HistoryStore.listMatches();
+  assert.equal(capped.length, 500, 'HistoryStore must enforce 500-match cap');
+  assert.equal(capped[0].id, 'cap_504');
+  assert.equal(capped[499].id, 'cap_5');
+  assert.equal(await FS.HistoryStore.getMatch('cap_0'), null, 'Pruned oldest match must be evicted');
+  assert.ok(await FS.HistoryStore.getMatch('cap_504'), 'Newest match must be readable');
 
   // Verify rule-complete AI coaching prompt export
   const md = FS.PromptExport.buildMarkdown(reloaded);

@@ -561,10 +561,16 @@ class BrowserUIParityTests(unittest.TestCase):
             page.click("#btn-history")
             page.wait_for_selector("#history-overlay:not(.hidden) .hs-match", timeout=5000)
 
-            # 4. Open match replay, verify God View vs Player View toggle, stepper, Decisions, Exposure SVG, Export Prompt & Note
+            # 4. Verify IndexedDB stored lightweight summary + gzipped payload, then open match replay lazily
             ui_check = page.evaluate("""async (mid) => {
+              const listed = await FS.HistoryStore.listMatches();
+              const summary = listed.find(x => x.id === mid);
+              const gzExp = await FS.HistoryStore.exportAllGzip();
               document.querySelector('[data-act="open-match"]').click();
-              await new Promise(r => setTimeout(r, 80));
+              for (let w = 0; w < 25; w++) {
+                await new Promise(r => setTimeout(r, 40));
+                if (document.querySelector('#history-overlay .hs-seat')) break;
+              }
               const godHands = document.querySelectorAll('#history-overlay .hs-seat:not(.me) .hs-card-pill:not(.back)').length;
               // Toggle to Player View
               document.querySelector('[data-act="view-mode"][data-val="player"]').click();
@@ -590,7 +596,16 @@ class BrowserUIParityTests(unittest.TestCase):
                 if (saved && saved.note === 'E2E 復盤測試筆記') break;
               }
               const md = FS.PromptExport.buildMarkdown(saved);
+              // Test .json.gz round-trip into real IndexedDB
+              await FS.HistoryStore.clearAll();
+              const impGz = await FS.HistoryStore.importJson(gzExp.bytes);
+              const afterGz = await FS.HistoryStore.getMatch(mid);
               return {
+                summaryLightweight: Boolean(summary && !summary.steps && summary.enc === 'gzip'),
+                rawBytes: summary && summary.rawBytes,
+                gzBytes: summary && summary.gzBytes,
+                gzExportOk: Boolean(gzExp.compressed && gzExp.bytes[0] === 0x1f && gzExp.bytes[1] === 0x8b),
+                gzImportOk: Boolean(impGz.added === 1 && afterGz && afterGz.steps && afterGz.steps.length === saved.steps.length),
                 godHands,
                 playerBacks,
                 hasDecHeader: decTabText.includes('關鍵決策覆盤'),
@@ -600,6 +615,10 @@ class BrowserUIParityTests(unittest.TestCase):
                 promptHasRules: md.includes('遊戲完整規則書') && md.includes('全 15 種功能牌精確效果速查')
               };
             }""", match_id)
+            self.assertTrue(ui_check["summaryLightweight"], f"IndexedDB listMatches must return gzipped lightweight summary: {ui_check}")
+            self.assertLess(ui_check["gzBytes"], ui_check["rawBytes"] / 8, f"Expected >=8x IndexedDB gzip ratio: {ui_check}")
+            self.assertTrue(ui_check["gzExportOk"], f"exportAllGzip must emit valid gzip bytes: {ui_check}")
+            self.assertTrue(ui_check["gzImportOk"], f"importJson must restore .json.gz into IndexedDB: {ui_check}")
             self.assertGreater(ui_check["godHands"], 0, "God View must reveal opponent hand cards")
             self.assertGreater(ui_check["playerBacks"], 0, "Player View must mask opponent hand cards")
             self.assertTrue(ui_check["hasDecHeader"])

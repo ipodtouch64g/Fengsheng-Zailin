@@ -90,6 +90,10 @@ export function loadFSIntoVM(scripts, { seed = null } = {}) {
     innerHeight: 768,
     atob: (b64) => Buffer.from(b64, 'base64').toString('binary'),
     btoa: (bin) => Buffer.from(bin, 'binary').toString('base64'),
+    TextEncoder,
+    TextDecoder,
+    CompressionStream,
+    DecompressionStream,
     Blob: MockBlob,
     URL: {
       createObjectURL(blob) {
