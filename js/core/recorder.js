@@ -122,7 +122,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
   // 格式化人類／AI 的選擇，方便直觀比對與匯出（絕不外洩原始 JSON 或 0-indexed 座位號）
   function formatDecision(g, req, ans) {
     if (!req) return '';
-    if (ans && typeof ans === 'object' && ans.type === 'send') return formatSend(g, ans);
+    if (ans && typeof ans === 'object' && ans.type === 'send') {
+      if (ans.cardId == null) return '進入情報傳遞（不再出功能牌）';
+      return formatSend(g, ans);
+    }
     switch (req.type) {
       case 'role': {
         var rid = ans && typeof ans === 'object' ? ans.role : ans;
@@ -136,7 +139,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
           var c = cardById(ans.cardId);
           var nm = ans.alt ? skName(ans.alt) : ((c && S.NAMES[c.name]) || '功能牌');
           var tStr = ans.target != null ? ' → ' + seatName(g, ans.target) : '';
-          var cStr = ans.code != null && S.CODES ? '「' + S.CODES[ans.code] + '」' : '';
+          var cIdx = ans.code != null ? ans.code : (c && c.name === 'mimi' ? ans.arg : null);
+          var cStr = cIdx != null && S.CODES ? '「' + S.CODES[cIdx] + '」' : '';
           return '打出【' + nm + '】' + (c ? '(' + fmtCardShort(c) + ')' : '') + tStr + cStr;
         }
         return formatSend(g, ans);
@@ -159,7 +163,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
           var rc = cardById(ans.cardId);
           var rnm = ans.alt ? skName(ans.alt) : ((rc && S.NAMES[rc.name]) || '響應牌');
           var rt = ans.target != null ? ' → ' + seatName(g, ans.target) : '';
-          var rcd = ans.code != null && S.CODES ? '「' + S.CODES[ans.code] + '」' : '';
+          var rcIdx = ans.code != null ? ans.code : (rc && rc.name === 'mimi' ? ans.arg : null);
+          var rcd = rcIdx != null && S.CODES ? '「' + S.CODES[rcIdx] + '」' : '';
           return '響應打出【' + rnm + '】' + rt + rcd;
         }
         return String(ans.type || ans);
@@ -251,6 +256,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
 
   function normAnswer(req, ans) {
     if (!req) return '';
+    if (req.type === 'main' && ans && typeof ans === 'object' && (ans.type === 'send' || ans.type === 'intel')) {
+      return 'send';
+    }
     if (ans && typeof ans === 'object' && ans.type === 'send') {
       var sc = cardById(ans.cardId);
       return 'send:' + (sc ? sc.color : ans.cardId) + ':' + (ans.mode || '') + ':' + (ans.mode === 'zhi' ? ans.target : ans.dir);
@@ -261,7 +269,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
       if (ans.type === 'skill') return 'skill:' + (ans.sk || '');
       if (ans.type === 'use') {
         var c = cardById(ans.cardId);
-        return 'use:' + (ans.alt || (c && c.name) || ans.cardId) + ':' + (ans.target != null ? ans.target : '') + ':' + (ans.code != null ? ans.code : '');
+        var cIdx = ans.code != null ? ans.code : (c && c.name === 'mimi' ? ans.arg : null);
+        return 'use:' + (ans.alt || (c && c.name) || ans.cardId) + ':' + (ans.target != null ? ans.target : '') + ':' + (cIdx != null ? cIdx : '');
       }
     }
     if (req.type === 'intel' && ans) {
@@ -331,7 +340,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
       return { severity: 'style', hint: '響應策略選擇不同' };
     }
 
-    var isSendChoice = (req.type === 'intel' || (humanAns && humanAns.type === 'send')) && humanAns && expertAns && (req.type === 'intel' || expertAns.type === 'send');
+    var isSendChoice = (req.type === 'intel' || (humanAns && humanAns.type === 'send' && humanAns.cardId != null)) && humanAns && expertAns && (req.type === 'intel' || (expertAns.type === 'send' && expertAns.cardId != null));
     if (isSendChoice) {
       var hc2 = cardById(humanAns.cardId), ec2 = cardById(expertAns.cardId);
       if (hc2 && ec2 && hc2.color !== ec2.color) {
@@ -437,7 +446,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
         var nm = e.alt ? skName(e.alt) : (S.NAMES[e.name] || e.name);
         var secret = (e.name === 'shitan' || e.name === 'mimi') && e.user !== humanSeat && e.target !== humanSeat;
         var tgtStr = e.target != null ? ' → ' + N(e.target) : '';
-        var codeStr = e.code != null && S.CODES ? '，喊暗號「' + S.CODES[e.code] + '」' : '';
+        var codeIdx = e.code != null ? e.code : (e.name === 'mimi' ? e.arg : null);
+        var codeStr = codeIdx != null && S.CODES ? '，喊暗號「' + S.CODES[codeIdx] + '」' : '';
         var varStr = (e.name === 'shitan' || e.name === 'mimi') && S.variantLines && e.card ? ('〔牌面：' + S.variantLines(e.card).join('；') + '〕') : '';
         god = N(e.user) + (d.response ? ' 響應打出' : ' 打出') + '【' + nm + '】' + tgtStr + codeStr + '（' + fmtCard(e.card) + '）' + varStr;
         pub = secret
@@ -553,7 +563,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
         break;
       case 'skill':
         actor = d.seat;
-        pub = god = N(d.seat) + ' 發動角色技能【' + skName(d.sk) + '】';
+        var skDetail = (d.entry && d.entry.data && d.entry.data.text) ? d.entry.data.text : '';
+        pub = god = N(d.seat) + ' 發動角色技能【' + skName(d.sk) + '】' + skDetail;
         break;
       case 'skillNote':
         actor = d.seat;

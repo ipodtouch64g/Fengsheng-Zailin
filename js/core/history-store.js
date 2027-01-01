@@ -315,6 +315,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     saveMatch: function (rec) {
       var clean = normalizeRecord(rec);
       if (!clean) return Promise.resolve(null);
+      var gen = mutGen;
       if (!hasInlinePayload(clean)) {
         // 僅有摘要欄位時只更新摘要表，不覆蓋既有壓縮軌跡
         var metaOnly = buildMeta(clean);
@@ -328,12 +329,32 @@ var FS = globalThis.FS || (globalThis.FS = {});
       }
       // 先在交易外完成非同步 gzip 壓縮（IndexedDB 交易不可跨非同步 await）
       return packRecord(clean).then(function (packed) {
+        if (gen !== mutGen) return clean;   // 壓縮期間已被清空或刪除，放棄過期寫入
         return txOp([STORE, PAYLOAD_STORE], 'readwrite', function (tx) {
-          tx.objectStore(STORE).put(packed.meta);
-          tx.objectStore(PAYLOAD_STORE).put(packed.payload);
+          var os = tx.objectStore(STORE);
+          var ps = tx.objectStore(PAYLOAD_STORE);
+          if (!packed.meta.note) {
+            var gReq = os.get(packed.meta.id);
+            gReq.onsuccess = function () {
+              if (gReq.result && gReq.result.note) packed.meta.note = gReq.result.note;
+              os.put(packed.meta);
+              ps.put(packed.payload);
+            };
+          } else {
+            os.put(packed.meta);
+            ps.put(packed.payload);
+          }
           return { _val: clean };
         }).then(function (r) {
-          if (r.fallback) { memPutPacked(packed.meta, packed.payload); return clean; }
+          if (r.fallback) {
+            if (gen !== mutGen) return clean;
+            if (!packed.meta.note) {
+              var prev = memStore.find(function (x) { return x.id === packed.meta.id; });
+              if (prev && prev.note) packed.meta.note = prev.note;
+            }
+            memPutPacked(packed.meta, packed.payload);
+            return clean;
+          }
           return openDB().then(pruneOld).then(function () { return clean; });
         });
       });

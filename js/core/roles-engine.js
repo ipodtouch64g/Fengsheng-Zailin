@@ -205,7 +205,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     }
     if (R.can(g, q, 'jimin') && notMyTurn) {   // 機敏：鎖定、危險情報在他人回合也能用
       q.hand.forEach(function (c) {
-        if (c.name === 'suoding' && g.transit && g.transit.card) {
+        if (c.name === 'suoding' && (trig.kind === 'announce' || (g.transit && g.transit.card))) {
           var ls = R.otherSeats(g, q).filter(function (s) { return !g.turn.locked.has(s); });
           if (ls.length) out.push({ cardId: c.id, name: c.name, alt: 'jimin', need: 'player', targets: ls, when: ['arrive', 'announce'] });
         }
@@ -578,9 +578,28 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var m = g.aiMem[me.seat], k = g.counts(me), col = myCol(me), best = null;
     R.others(g, me).forEach(function (t) {
       if (t.revealed || R.immune(g, t)) return;
-      var p = AI.pAlly(g, me, t.seat), sure = m.sure[t.seat] != null, conf = sure ? 1 : Math.max(p, 1 - p);
-      if (conf < 0.93) return;
-      var camp = p >= 0.5 ? me.identity : g.camps.filter(function (c) { return c !== me.identity; })[0];
+      var kn = R.known ? R.known(g, me, t.seat) : null, camp = null, conf = 0;
+      if (kn) {
+        camp = kn; conf = 1;
+      } else if (me.identity === 'te') {
+        // 特工本人的 pAlly 永遠為 0，無法單靠 pAlly 區分軍情與潛伏，未確認身分時不盲猜
+        return;
+      } else if (g.pool && g.pool.te) {
+        // 含特工的三陣營局：必須區分敵營與特工，單一陣營機率 >= 0.93 才宣告
+        var p = AI.pAlly(g, me, t.seat);
+        var pTe = Math.max(0, Math.min(1, R.pTe ? R.pTe(g, me, t) : 0));
+        var enCamp = g.camps.filter(function (c) { return c !== me.identity && c !== 'te'; })[0];
+        var pEn = Math.max(0, 1 - p - pTe);
+        var cands = [{ camp: me.identity, p: p }, { camp: 'te', p: pTe }];
+        if (enCamp) cands.push({ camp: enCamp, p: pEn });
+        cands.sort(function (a, b) { return b.p - a.p; });
+        camp = cands[0].camp; conf = cands[0].p;
+      } else {
+        var p2 = AI.pAlly(g, me, t.seat), sure = m.sure[t.seat] != null;
+        conf = sure ? 1 : Math.max(p2, 1 - p2);
+        camp = p2 >= 0.5 ? me.identity : g.camps.filter(function (c) { return c !== me.identity; })[0];
+      }
+      if (!camp || conf < 0.93) return;
       var gain = 0;
       t.intel.forEach(function (c) { if (!c.lock && (c.color === col || c.color === 'dual')) gain = Math.max(gain, k[col] + k.dual >= 2 ? 100 : (k[col] + k.dual === 1 ? 8 : 3)); });
       var v = gain * conf - me.hand.length * 1.2;
@@ -1090,31 +1109,53 @@ var FS = globalThis.FS || (globalThis.FS = {});
       run: async function (g, q) { await g.flip(q, true, 'fanzhen'); await g.draw(q, 1, 'fanzhen'); } } },
     ai: { use: function () { return true; } }
   });
+  var suyiCan = function (g, q) { var t = g.transit; return !!g.turn && g.turn.seat !== q.seat && !!t && !!t.card && !t.faceUp && !t.seen.has(q.seat); };
+  async function suyiResolve(g, q, trig) {
+    var t = g.transit;
+    if (!t || !t.card || t.faceUp) return;
+    t.seen.add(q.seat);
+    await g.emit('peek', { seat: q.seat, card: t.card, why: '速譯' });
+    await g.log(q.name + ' 速譯：這份情報是 ' + S.cardText(t.card), { only: [q.seat], pub: q.name + ' 檢視了傳遞中的情報（速譯）' });
+    var v = await g.askOpt(q, { sk: 'suyi', step: 'flip', text: '情報是 ' + S.cardText(t.card) + '：要翻開它並抽一張牌嗎？', trig: trig,
+      options: [{ value: true, label: '翻開並抽一張', cls: 'gold' }, { value: false, label: '不翻開', cls: 'brown' }] });
+    if (v === true && t.card && !t.faceUp) {
+      t.faceUp = true;
+      await g.emit('flipIntel', { by: q.seat, card: t.card });
+      await g.log(q.name + ' 把情報翻開：' + S.cardText(t.card));
+      await g.draw(q, 1, 'suyi');
+    }
+  }
   def('suyi', {
     resp: {
-      when: ['arrive', 'accept'],
-      can: function (g, q) { var t = g.transit; return !!g.turn && g.turn.seat !== q.seat && !!t && !!t.card && !t.faceUp && !t.seen.has(q.seat); },
+      when: ['arrive', 'accept', 'return'],
+      can: suyiCan,
       pay: async function (g, q) { await g.flip(q, false, 'suyi'); return { text: '，檢視傳遞中的情報' }; },
-      resolve: async function (g, q, d, trig) {
-        var t = g.transit;
-        if (!t || !t.card || t.faceUp) return;
-        t.seen.add(q.seat);
-        await g.emit('peek', { seat: q.seat, card: t.card, why: '速譯' });
-        await g.log(q.name + ' 速譯：這份情報是 ' + S.cardText(t.card), { only: [q.seat], pub: q.name + ' 檢視了傳遞中的情報（速譯）' });
-        var v = await g.askOpt(q, { sk: 'suyi', step: 'flip', text: '情報是 ' + S.cardText(t.card) + '：要翻開它並抽一張牌嗎？', trig: trig,
-          options: [{ value: true, label: '翻開並抽一張', cls: 'gold' }, { value: false, label: '不翻開', cls: 'brown' }] });
-        if (v === true && t.card && !t.faceUp) {
-          t.faceUp = true;
-          await g.emit('flipIntel', { by: q.seat, card: t.card });
-          await g.log(q.name + ' 把情報翻開：' + S.cardText(t.card));
-          await g.draw(q, 1, 'suyi');
-        }
+      resolve: async function (g, q, d, trig) { await suyiResolve(g, q, trig); }
+    },
+    arrive: {
+      can: suyiCan,
+      run: async function (g, p) {
+        await g.flip(p, false, 'suyi');
+        var e = { id: ++g.uid, user: p.seat, skill: 'suyi', data: { text: '，檢視傳遞中的情報' } };
+        await g.emit('skill', { seat: p.seat, sk: 'suyi', entry: e });
+        await g.log(p.name + ' 發動【速譯】，檢視傳遞中的情報');
+        await g.respond({ kind: 'skill', actor: p.seat, skill: e });
+        if (p.alive) await suyiResolve(g, p, null);
+        await g.emit('skillDone', { entry: e });
+        return { type: 'stay' };
       }
     },
     ai: {
       resp: function (g, me, req) { var t = g.transit; return t && once(g, me, 'sy' + t.id, req.trig.kind === 'accept' ? 0.45 : 0.3) ? { val: 3 } : null; },
+      arrive: function (g, me, req) {
+        var t = g.transit;
+        if (!t || !t.card || t.faceUp || t.seen.has(me.seat) || AI.knownColor(g, me) != null) return false;
+        if (req.canReject && (g.counts(me).black >= 1 || once(g, me, 'sy' + t.id, 0.55))) return true;
+        if (!req.canReject && me.hand.some(function (c) { return c.name === 'zhuanyi'; })) return true;
+        return false;
+      },
       flip: function (g, me, req) {
-        var t = g.transit, c = t.card.color, X = req.trig ? req.trig.actor : t.holder, px = AI.pAlly(g, me, X);
+        var t = g.transit, c = t.card.color, X = req.trig ? req.trig.actor : t.holder, px = pA(g, me, X);
         if (c === 'black') return px > 0.5;
         if (c === myCol(me) || c === 'dual') return px > 0.5;
         return px < 0.5;
@@ -1128,10 +1169,24 @@ var FS = globalThis.FS || (globalThis.FS = {});
     pay: async function (g, p) { await g.flip(p, true, 'wuxian'); return { text: '' }; },
     resolve: async function (g, p) { await g.draw(p, 2, 'wuxian'); }
   };
+  var wuxianArrive = {
+    can: function (g, p) { return p.hand.length === 0; },
+    run: async function (g, p) {
+      await g.flip(p, true, 'wuxian');
+      var e = { id: ++g.uid, user: p.seat, skill: 'wuxian', data: { text: '' } };
+      await g.emit('skill', { seat: p.seat, sk: 'wuxian', entry: e });
+      await g.log(p.name + ' 發動【無限潛能】');
+      await g.respond({ kind: 'skill', actor: p.seat, skill: e });
+      if (p.alive) await g.draw(p, 2, 'wuxian');
+      await g.emit('skillDone', { entry: e });
+      return { type: 'stay' };
+    }
+  };
   def('wuxian', {
     main: wuxianMain,
     resp: { when: ['received', 'accept', 'announce', 'use', 'arrive', 'return', 'skill'], can: function (g, q) { return q.hand.length === 0; }, pay: wuxianMain.pay, resolve: function (g, q) { return wuxianMain.resolve(g, q); } },
-    ai: { main: function () { return true; }, resp: function () { return { val: 12 }; } }
+    arrive: wuxianArrive,
+    ai: { main: function () { return true; }, resp: function () { return { val: 12 }; }, arrive: function () { return true; } }
   });
   def('zhanshu', {
     hooks: { beforeDraw: {
@@ -1484,12 +1539,28 @@ var FS = globalThis.FS || (globalThis.FS = {});
       if (it2) await g.burnIntel(g.players[it2.seat], it2.card, p.seat, '險境還生');
     }
   };
+  var xianjingArrive = {
+    can: function (g, p) { return xianjingMain.can(g, p); },
+    run: async function (g, p) {
+      var data = await xianjingMain.pay(g, p);
+      if (!data) return null;
+      var e = { id: ++g.uid, user: p.seat, skill: 'xianjing', data: data };
+      await g.emit('skill', { seat: p.seat, sk: 'xianjing', entry: e });
+      await g.log(p.name + ' 發動【險境還生】');
+      await g.respond({ kind: 'skill', actor: p.seat, skill: e });
+      if (p.alive) await xianjingMain.resolve(g, p);
+      await g.emit('skillDone', { entry: e });
+      return { type: 'stay' };
+    }
+  };
   def('xianjing', {
     main: xianjingMain,
     resp: { when: ['received', 'announce', 'accept'], can: function (g, q) { return xianjingMain.can(g, q); }, pay: xianjingMain.pay, resolve: function (g, q) { return xianjingMain.resolve(g, q); } },
+    arrive: xianjingArrive,
     ai: {
       main: function (g, me) { return g.counts(me).black >= 2; },
       resp: function (g, me) { return g.counts(me).black >= 2 ? { val: 30 } : null; },
+      arrive: function (g, me) { return g.counts(me).black >= 2; },
       confirm: function () { return true; },
       own: function (g, me, req) { var lk = req.items[0]; return { seat: lk.seat, cardId: lk.card.id }; },
       other: function (g, me, req) { var b = R.aiBurnPick(g, me, req.items); return b && b.v >= 3 ? { seat: b.it.seat, cardId: b.it.card.id } : null; }

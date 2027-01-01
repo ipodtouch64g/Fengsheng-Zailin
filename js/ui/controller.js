@@ -452,6 +452,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var showOpt = function (o) {
       // 暗殺：有人用牌、發動技能時，只在回合玩家已有兩張假情報（一擊致命）時才問，免得每張牌都跳詢問
       if (o.skill === 'ansha' && (trig.kind === 'use' || trig.kind === 'skill')) { var T0 = g.players[g.turn.seat]; return g.counts(T0).black >= 2; }
+      if (o.skill === 'xianjing' && anshaOnMe) return true;   // 貝雷帽被暗殺時可後發先至發動【險境還生】燒毀自救
       if (o.when) return o.when.indexOf(trig.kind) >= 0 || (trig.kind === 'use' && req.key);   // 技能、拷問、機敏：只在它的時機問（有人對你用牌時也問）
       if (o.name === 'poyi') return !UI.poyiMine && (req.key || trig.kind === 'arrive');   // 破譯：情報每傳到一個人面前都問
       return true;

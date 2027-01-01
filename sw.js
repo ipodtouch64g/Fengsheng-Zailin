@@ -5,7 +5,7 @@
 // - index.html / manifest.json：Network-First（離線退回快取），確保每次部署一次重開即生效
 'use strict';
 
-const CODE_CACHE = 'fengsheng-code-v0.3.34-r15';
+const CODE_CACHE = 'fengsheng-code-v0.3.34-r16';
 const ASSET_CACHE = 'fengsheng-assets-v0.3.34';
 const KEEP_CACHES = new Set([CODE_CACHE, ASSET_CACHE]);
 

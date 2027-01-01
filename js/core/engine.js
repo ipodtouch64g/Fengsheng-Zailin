@@ -557,6 +557,14 @@ var FS = globalThis.FS || (globalThis.FS = {});
     async burn(e) {
       var o = this.players[e.intel.seat], c = null;
       for (var i = 0; i < o.intel.length; i++) if (o.intel[i].id === e.intel.cardId) c = o.intel[i];
+      if (!c) {   // 官方規則 P6【燒毀】②：結算前若情報因合謀等效果易主，仍追蹤該張牌本身
+        for (var j = 0; j < this.players.length; j++) {
+          var q = this.players[j];
+          if (!q.alive) continue;
+          for (var k = 0; k < q.intel.length; k++) if (q.intel[k].id === e.intel.cardId) { o = q; c = q.intel[k]; break; }
+          if (c) break;
+        }
+      }
       if (!o.alive || !c || c.color !== 'black' || c.lock) return;
       await this.burnIntel(o, c, e.user);
     }
@@ -804,17 +812,19 @@ var FS = globalThis.FS || (globalThis.FS = {});
       while (true) {
         var uses = [];
         var others = this.players.filter(function (q) { return q.alive && q !== p; }).map(function (q) { return q.seat; });
+        var nearDeathBurn = this.counts(p).black >= 2 && p.intel.some(function (x) { return x.color === 'black' && !x.lock; }) ? this.burnable() : null;
         this.usable(p).forEach(function (c) {
           var src = p.hand.indexOf(c) < 0 ? 'intel' : undefined;
           if (c.name === 'zhuanyi' && others.length) uses.push({ cardId: c.id, name: c.name, need: 'player', targets: others, src: src });
           if (c.name === 'poyi' && !t.faceUp && !t.seen.has(seat)) uses.push({ cardId: c.id, name: c.name, need: 'none', src: src });
+          if (c.name === 'shaohui' && nearDeathBurn && nearDeathBurn.length) uses.push({ cardId: c.id, name: c.name, need: 'intel', intels: nearDeathBurn, src: src });
         });
         if (this.useRoles) S.R.arriveExtra(this, p, uses);
         var canReject = !forced && seat !== t.sender;
         var r = direct ? { type: 'accept' } : await this.ask(p, { type: 'arrive', forced: forced, canReject: canReject, uses: uses, returned: seat === t.sender });
         if (r && r.type === 'skill' && ++guard < 12) {
           var so2 = uses.some(function (x) { return x.skill === r.sk; }) ? await S.R.arriveSkill(this, p, r) : null;
-          if (so2) return so2;
+          if (so2 && so2.type !== 'stay') return so2;
           continue;
         }
         if (r && r.type === 'use' && ++guard < 12) {
