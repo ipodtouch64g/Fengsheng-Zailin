@@ -16,6 +16,7 @@
   V.ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   V.ios = /iPhone|iPad|iPod/.test(ua) || V.ipad;
   V.standalone = !!(navigator.standalone || mm('(display-mode: standalone)') || mm('(display-mode: fullscreen)'));
+  V.iosSa = !!(V.ios && V.standalone);
   V.canFull = !!((de.requestFullscreen || de.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled));
   V.isFull = function () { return !!(document.fullscreenElement || document.webkitFullscreenElement); };
   V.setMode = function (m) {
@@ -32,12 +33,27 @@
     } catch (e) { /* 瀏覽器不允許 */ }
   };
   if (V.mob) de.classList.add('mob');
+  if (V.iosSa) de.classList.add('ios-sa');
   var inset = function () {   // 靈動島／瀏海、狀態列與底部橫條的安全區域
     var d = document.createElement('div');
     d.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
     (document.body || de).appendChild(d);
     var cs = getComputedStyle(d), r = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
     d.parentNode.removeChild(d); return r;
+  };
+  // iOS/iPadOS 26 獨立 PWA 模式（加入主畫面）已知 WebKit Bug (#254868/#313800)：
+  // 冷啟動時 window.innerHeight 會少報狀態列高度（約 20~75pt），改以 100lvh/100vh 探針取回真實可視尺寸（同時相容 iPad Split View）
+  var fullSize = function () {
+    var vw = window.innerWidth, vh = window.innerHeight;
+    if (!V.iosSa || !document.body) return { w: vw, h: vh };
+    var d = document.createElement('div');
+    d.style.cssText = 'position:absolute;left:0;top:0;width:100vw;width:100lvw;height:100vh;height:100lvh;visibility:hidden;pointer-events:none';
+    document.body.appendChild(d);
+    var pw = d.offsetWidth || vw, ph = d.offsetHeight || vh;
+    d.parentNode.removeChild(d);
+    if (ph > vh && ph - vh <= 90) vh = ph;
+    if (pw > vw && pw - vw <= 90) vw = pw;
+    return { w: vw, h: vh };
   };
   // 動態島在哪一邊：window.orientation 90＝手機往左轉（上緣在左邊），-90／270＝往右轉；不知道就兩邊都保留安全距
   var islandAt = function () {
@@ -46,7 +62,7 @@
   };
   V.fit = function () {
     var st = document.getElementById('stage');
-    var vw = window.innerWidth, vh = window.innerHeight;
+    var sz = fullSize(), vw = sz.w, vh = sz.h;
     if (!st || !vw || !vh) return;
     var W, H, s, tf, ins = inset();
     var safeT = 0, safeR = 0, safeB = 0, safeL = 0;
@@ -120,5 +136,18 @@
   window.addEventListener('orientationchange', function () { setTimeout(V.fit, 60); setTimeout(V.fit, 400); });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', V.fit);
   document.addEventListener('DOMContentLoaded', V.fit);
-  window.addEventListener('load', V.fit);
+  window.addEventListener('load', function () {
+    V.fit();
+    if (V.iosSa) { setTimeout(V.fit, 120); setTimeout(V.fit, 450); setTimeout(V.fit, 1000); }
+  });
+  if (V.iosSa) {
+    window.addEventListener('pageshow', V.fit);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) { V.fit(); setTimeout(V.fit, 200); }
+    });
+    window.addEventListener('focusout', function () {
+      window.scrollTo(0, 0);
+      setTimeout(function () { window.scrollTo(0, 0); }, 80);
+    });
+  }
 })();

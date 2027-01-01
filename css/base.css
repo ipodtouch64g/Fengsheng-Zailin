@@ -21,8 +21,16 @@ html.mob {
   --safe-top-bar: 0px; --safe-table-t: var(--safe-t);
 }
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { margin: 0; height: 100%; background: #070c0a; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 body { position: fixed; inset: 0; font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Heiti TC", sans-serif; color: #e9e6df; }
+/* iOS/iPadOS 26 獨立 PWA 模式（加入主畫面）：不可用 position:fixed 裁切，否則底部會少一段狀態列高度露出底色 */
+html.ios-sa, html.ios-sa body { position: relative; inset: auto; width: 100%; height: 100vh; height: 100lvh; min-height: 100vh; min-height: 100lvh; overflow: hidden; overscroll-behavior: none; background: #101a15; }
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    html, body { position: relative; inset: auto; width: 100%; height: 100vh; height: 100lvh; min-height: 100vh; min-height: 100lvh; overflow: hidden; overscroll-behavior: none; background: #101a15; }
+  }
+}
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #07090b; font-size: var(--fs); }
 .screen { position: absolute; inset: 0; }
 .hidden { display: none !important; }

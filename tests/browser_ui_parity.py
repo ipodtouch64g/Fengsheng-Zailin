@@ -703,6 +703,45 @@ class BrowserUIParityTests(unittest.TestCase):
             finally:
                 ctx.close()
 
+        # Regression test: iPadOS 26 standalone PWA WebKit bug (#254868/#313800) where window.innerHeight under-reports
+        # by status-bar height (801 vs true 100lvh 834) on iPad Pro 11" M4 (1210x834)
+        ctx = self.browser.new_context(
+            viewport={"width": 1210, "height": 834},
+            has_touch=True,
+            is_mobile=False,
+            user_agent="Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+        )
+        ctx.add_init_script("""
+          Object.defineProperty(navigator, 'standalone', { configurable: true, get: () => true });
+          Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => 801 });
+        """)
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        try:
+            cdp = ctx.new_cdp_session(page)
+            cdp.send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 24, "right": 0, "bottom": 20, "left": 0}})
+            page.goto(f"{self.base_url}/index.html", wait_until="load")
+            sa = page.evaluate("""() => {
+              const st = document.getElementById('stage').getBoundingClientRect();
+              const bodyPos = getComputedStyle(document.body).position;
+              return {
+                iosSa: window.FSView.iosSa,
+                hasClass: document.documentElement.classList.contains('ios-sa'),
+                bodyPos,
+                stageH: Math.round(st.height),
+                stageW: Math.round(st.width)
+              };
+            }""")
+            self.assertTrue(sa["iosSa"])
+            self.assertTrue(sa["hasClass"])
+            self.assertNotEqual(sa["bodyPos"], "fixed", "iOS standalone body must not use position:fixed clipping")
+            self.assertAlmostEqual(sa["stageW"], 1210, delta=2.0)
+            self.assertAlmostEqual(sa["stageH"], 834, delta=2.0, msg=f"Standalone #stage must recover full 100lvh height (834), got {sa}")
+            self.assertEqual(errors, [])
+        finally:
+            ctx.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

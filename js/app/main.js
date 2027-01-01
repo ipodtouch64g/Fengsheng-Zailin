@@ -151,7 +151,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureTut() {
     if (S.Tut && !S.Tut._lazy) return Promise.resolve(S.Tut);
     if (!tutLoadP) {
-      tutLoadP = loadScriptSeq(['js/data/tutorial-lessons.js?v=r8', 'js/ui/tutorial.js?v=r8'])
+      tutLoadP = loadScriptSeq(['js/data/tutorial-lessons.js?v=r9', 'js/ui/tutorial.js?v=r9'])
         .then(function () { return S.Tut; })
         .catch(function (err) { tutLoadP = null; Main.error(err); throw err; });
     }
@@ -171,8 +171,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureHistory() {
     if (S.HistoryView && S.PromptExport) return Promise.resolve(S.HistoryView);
     if (!histLoadP) {
-      histLoadP = loadStyleOnce('css/history-theme.css?v=r8')
-        .then(function () { return loadScriptSeq(['js/core/prompt-export.js?v=r8', 'js/ui/history-view.js?v=r8']); })
+      histLoadP = loadStyleOnce('css/history-theme.css?v=r9')
+        .then(function () { return loadScriptSeq(['js/core/prompt-export.js?v=r9', 'js/ui/history-view.js?v=r9']); })
         .then(function () { return S.HistoryView; })
         .catch(function (err) { histLoadP = null; Main.error(err); throw err; });
     }
