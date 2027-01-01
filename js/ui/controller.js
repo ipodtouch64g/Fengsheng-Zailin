@@ -444,13 +444,29 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function generic(name) { return name === 'shaohui' || name === 'poyi'; }
   // 這次響應要問玩家哪些牌。勾選「只在情報傳到自己時才詢問破譯」時，響應時機不再問破譯（情報傳到你面前時仍然可以用）
   UI.respFilter = function (req) {
-    return req.options.filter(function (o) {
+    var g = UI.game, trig = req.trig || {}, chain = trig.chain || [];
+    var me = g && g.players ? g.players[UI.me] : null;
+    var meNearDeath = !!(me && g.counts(me).black >= 2);
+    // 響應鏈上有對自己發動的【暗殺】時（官方規則 P3 後發先至），允許用【燒毀】反壓在暗殺上先燒自救
+    var anshaOnMe = chain.some(function (x) { return x && x.skill === 'ansha' && x.data && x.data.target === UI.me; });
+    var showOpt = function (o) {
       // 暗殺：有人用牌、發動技能時，只在回合玩家已有兩張假情報（一擊致命）時才問，免得每張牌都跳詢問
-      if (o.skill === 'ansha' && (req.trig.kind === 'use' || req.trig.kind === 'skill')) { var T0 = UI.game.players[UI.game.turn.seat]; return UI.game.counts(T0).black >= 2; }
-      if (o.when) return o.when.indexOf(req.trig.kind) >= 0 || (req.trig.kind === 'use' && req.key);   // 技能、拷問、機敏：只在它的時機問（有人對你用牌時也問）
-      if (o.name === 'poyi') return !UI.poyiMine && (req.key || req.trig.kind === 'arrive');   // 破譯：情報每傳到一個人面前都問
-      if (o.name === 'shaohui') return req.trig.kind === 'received' && !!req.trig.card && req.trig.card.color === 'black';   // 燒毀：只在有人收到黑情報時問
+      if (o.skill === 'ansha' && (trig.kind === 'use' || trig.kind === 'skill')) { var T0 = g.players[g.turn.seat]; return g.counts(T0).black >= 2; }
+      if (o.when) return o.when.indexOf(trig.kind) >= 0 || (trig.kind === 'use' && req.key);   // 技能、拷問、機敏：只在它的時機問（有人對你用牌時也問）
+      if (o.name === 'poyi') return !UI.poyiMine && (req.key || trig.kind === 'arrive');   // 破譯：情報每傳到一個人面前都問
       return true;
+    };
+    var hasOther = req.options.some(function (o) { return o.name !== 'shaohui' && showOpt(o); });
+    return req.options.filter(function (o) {
+      if (o.name === 'shaohui') {
+        if (trig.kind === 'received' && !!trig.card && trig.card.color === 'black') return true;   // 有人收到黑情報
+        if (hasOther) return true;   // 已因其他牌／技能開啟響應畫面時，手上的燒毀保持可點（依官方 P3 任意響應點可用）
+        var canBurnMe = Array.isArray(o.intels) && o.intels.some(function (it) { return it.seat === UI.me; });
+        if (anshaOnMe && canBurnMe) return true;   // 被暗殺時可後發先至燒毀自救
+        if (meNearDeath && canBurnMe && (trig.kind === 'announce' || trig.kind === 'received' || req.key)) return true;   // 自己 2 假瀕死時於他人回合關鍵時機必問
+        return false;
+      }
+      return showOpt(o);
     });
   };
   UI.onPoyiMine = function () {
@@ -638,7 +654,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
     },
     respond: function (req) {
       var g = UI.game, trig = req.trig, top = req.top, opts = req.shown;
-      var what = top ? esc(g.useText(top)) : trig.kind === 'announce' ? N(trig.actor) + ' 宣言傳出情報' : trig.kind === 'accept' ? N(trig.actor) + ' 要接收情報'
+      var lastCh = trig.chain && trig.chain.length ? trig.chain[trig.chain.length - 1] : null;
+      var what = (lastCh && lastCh.skill)
+        ? esc(N(lastCh.user) + ' 發動【' + (S.SkillInfo && S.SkillInfo[lastCh.skill] ? S.SkillInfo[lastCh.skill].name : lastCh.skill) + '】' + ((lastCh.data && lastCh.data.text) || ''))
+        : top ? esc(g.useText(top)) : trig.kind === 'announce' ? N(trig.actor) + ' 宣言傳出情報' : trig.kind === 'accept' ? N(trig.actor) + ' 要接收情報'
         : trig.kind === 'arrive' ? '情報傳到 ' + N(trig.actor) + ' 面前' : trig.kind === 'received' ? N(trig.actor) + ' 成功接收了' + (trig.card && trig.card.color === 'black' ? '假情報' : '情報')
         : trig.kind === 'skill' ? N(trig.actor) + ' 發動了技能' : '情報傳回傳出者 ' + N(trig.actor);
       function optName(u) { return u.skill ? '技能【' + u.name + '】' : u.alt === 'jinji' ? '緊急下達（用' + S.NAMES[u.name] + '）' : S.NAMES[u.name] + (u.alt === 'kaowen' ? '（當拷問）' : u.alt === 'jimin' ? '（機敏）' : u.src === 'intel' ? '（就計）' : ''); }

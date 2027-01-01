@@ -983,6 +983,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
             // 執行原本的人類操作（回傳值原封不動）
             var humanAns = await origCtrl.ask(game, p, req);
 
+            // 若該響應點被介面過濾器靜默跳過（玩家畫面上未出現按鈕），不誤記為人類決策分歧
+            if (req.type === 'respond' && Array.isArray(req.shown) && req.shown.length === 0) {
+              return humanAns;
+            }
+
             try {
               var humanText = formatDecision(game, req, humanAns);
               var agreed = expertText == null ? true : (normAnswer(req, humanAns) === normAnswer(req, expertAns));

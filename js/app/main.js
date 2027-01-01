@@ -151,7 +151,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureTut() {
     if (S.Tut && !S.Tut._lazy) return Promise.resolve(S.Tut);
     if (!tutLoadP) {
-      var urls = (S.LAZY_URLS && S.LAZY_URLS.tut) || ['js/data/tutorial-lessons.js?v=r14', 'js/ui/tutorial.js?v=r14'];
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.tut) || ['js/data/tutorial-lessons.js?v=r15', 'js/ui/tutorial.js?v=r15'];
       tutLoadP = loadScriptSeq(urls)
         .then(function () { return S.Tut; })
         .catch(function (err) { tutLoadP = null; Main.error(err); throw err; });
@@ -162,7 +162,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureGuides() {
     if (S.Guide) return Promise.resolve(S.Guide);
     if (!guideLoadP) {
-      var urls = (S.LAZY_URLS && S.LAZY_URLS.guides) || ['js/data/guides.js?v=r14'];
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.guides) || ['js/data/guides.js?v=r15'];
       guideLoadP = loadScriptSeq(urls)
         .then(function () { return S.Guide; })
         .catch(function (err) { guideLoadP = null; Main.error(err); throw err; });
@@ -184,8 +184,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureHistory() {
     if (S.HistoryView && S.PromptExport) return Promise.resolve(S.HistoryView);
     if (!histLoadP) {
-      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.histCss) || 'css/history-theme.css?v=r14';
-      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.hist) || ['js/core/prompt-export.js?v=r14', 'js/ui/history-view.js?v=r14'];
+      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.histCss) || 'css/history-theme.css?v=r15';
+      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.hist) || ['js/core/prompt-export.js?v=r15', 'js/ui/history-view.js?v=r15'];
       histLoadP = Promise.all([loadStyleOnce(cssHref), ensureGuides()])
         .then(function () { return loadScriptSeq(jsUrls); })
         .then(function () { return S.HistoryView; })
