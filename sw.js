@@ -1,10 +1,13 @@
 // 風聲再臨 單機版 Service Worker：
+// - 雙快取隔離：CODE_CACHE 隨程式升版刷新；ASSET_CACHE 獨立常駐，未來升版不會清空已下載的 87 張卡面／26 張角色／音檔
 // - /assets/ 圖檔與音檔（含 Safari/iPadOS <audio> Range 206 切片）：Cache-First，零射頻反覆喚醒、完整離線有聲
 // - 帶版本號 ?v= 的 CSS/JS：Cache-First（由 Network-First 的 index.html 控制升版，平常重開零額外驗證請求）
 // - index.html / manifest.json：Network-First（離線退回快取），確保每次部署一次重開即生效
 'use strict';
 
-const CACHE_NAME = 'fengsheng-v0.3.34-r10';
+const CODE_CACHE = 'fengsheng-code-v0.3.34-r11';
+const ASSET_CACHE = 'fengsheng-assets-v0.3.34';
+const KEEP_CACHES = new Set([CODE_CACHE, ASSET_CACHE]);
 
 const APP_SHELL = [
   './',
@@ -58,7 +61,7 @@ async function fetchAndCacheFullAsset(cache, cacheKey) {
 }
 
 async function handleRangeAsset(req, url) {
-  const cache = await caches.open(CACHE_NAME);
+  const cache = await caches.open(ASSET_CACHE);
   const cacheKey = new Request(url.origin + url.pathname, { method: 'GET' });
   let fullRes = await cache.match(cacheKey);
   if (!fullRes) {
@@ -109,7 +112,7 @@ async function handleRangeAsset(req, url) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
+    caches.open(CODE_CACHE).then((cache) =>
       Promise.allSettled(APP_SHELL.map((url) => cache.add(url)))
     ).then(() => self.skipWaiting())
   );
@@ -120,7 +123,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k.startsWith('fengsheng-') && k !== CACHE_NAME)
+          .filter((k) => k.startsWith('fengsheng-') && !KEEP_CACHES.has(k))
           .map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())
@@ -139,7 +142,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Safari / iPadOS <audio> Range 206 請求：改由本地快取切片回應，徹底消除實戰語音／BGM 射頻喚醒並支援全離線播放
+  // Safari / iPadOS <audio> Range 206 請求：改由常駐 ASSET_CACHE 本地切片回應，徹底消除射頻喚醒並支援全離線播放
   if (req.headers.has('range')) {
     if (p.includes('/assets/')) {
       event.respondWith(handleRangeAsset(req, url));
@@ -147,10 +150,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 靜態圖檔／音檔：Cache-First（與 Range 共用同一筆完整快取鍵，平板第二次開啟零網路請求）
+  // 靜態圖檔／音檔：Cache-First 存於獨立 ASSET_CACHE（升版不會清空已快取卡圖與語音，抽牌零網路載入）
   if (p.includes('/assets/')) {
     event.respondWith(
-      caches.open(CACHE_NAME).then(async (cache) => {
+      caches.open(ASSET_CACHE).then(async (cache) => {
         const cacheKey = new Request(url.origin + url.pathname, { method: 'GET' });
         const hit = await cache.match(cacheKey);
         if (hit) return hit;
@@ -161,10 +164,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 帶明確版本號 (?v=r10) 的 CSS / JS：Cache-First（版本變更由 Network-First 的 index.html 觸發，無更新時零驗證請求）
+  // 帶明確版本號 (?v=r11) 的 CSS / JS：Cache-First 存於 CODE_CACHE（版本變更由 Network-First 的 index.html 觸發）
   if (url.searchParams.has('v') && (p.endsWith('.css') || p.endsWith('.js'))) {
     event.respondWith(
-      caches.open(CACHE_NAME).then((cache) =>
+      caches.open(CODE_CACHE).then((cache) =>
         cache.match(req).then((hit) => {
           if (hit) return hit;
           return fetch(req).then((res) => {
@@ -177,11 +180,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML / manifest / 未帶版本參數之腳本樣式：Network-First（搭配 ETag 304 確保每次更新一次重開即生效，離線退回快取）
+  // HTML / manifest / 未帶版本參數之腳本樣式：Network-First（確保每次更新一次重開即生效，離線退回快取）
   if (req.mode === 'navigate' || p.endsWith('/') || p.endsWith('/index.html') ||
       p.endsWith('.css') || p.endsWith('.js') || p.endsWith('.json')) {
     event.respondWith(
-      caches.open(CACHE_NAME).then((cache) =>
+      caches.open(CODE_CACHE).then((cache) =>
         fetch(req)
           .then((res) => {
             if (res && res.status === 200) cache.put(req, res.clone());

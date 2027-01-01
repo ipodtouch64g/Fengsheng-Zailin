@@ -203,38 +203,71 @@ var FS = globalThis.FS || (globalThis.FS = {});
     });
   };
   var BAN = UI.banners = { jun: false, qian: false, te: false };
-  // 素材預先載入：僅保留已暖機 URL 字串（不強留 Image 物件以利平板釋放離屏貼圖記憶體）；
-  // 主選單只預載介面必用圖，進入對局後再依本局出場角色與閒置切片溫和載入卡面。
-  var WARMED = UI._warmed = {};
-  function warmImg(u) {
-    if (!u || WARMED[u] || S.SINGLE) return;
-    WARMED[u] = 1;
-    var im = new Image();
-    im.decoding = 'async';
-    im.src = u;
+  // 素材預載與解碼：87 張卡面（共 931 KB）＋ 26 張角色圖（共 471 KB）於開機即平行預載並呼叫 img.decode()，
+  // 並將已解碼的 Image 保留於 UI._decoded（約 18 MB），確保 iPad/iPhone Safari 抽牌與出牌瞬間 0 網路請求、0 解碼閃白。
+  var WARMED = UI._warmed = {};   // 1＝排隊中、2＝已開始載入／解碼
+  var DECODED = UI._decoded = {};
+  var warmQ = [], warmActive = 0, WARM_CONCURRENCY = 12;
+  function loadOneImg(u) {
+    return new Promise(function (resolve) {
+      var settled = false, fin = function () { if (!settled) { settled = true; resolve(); } };
+      var im = new Image();
+      im.decoding = 'async';
+      DECODED[u] = im;
+      var done = function () {
+        if (im.decode) im.decode().then(fin, fin);
+        else fin();
+      };
+      im.onload = done;
+      im.onerror = fin;
+      im.src = u;
+      if (im.complete && im.naturalWidth > 0) done();
+    });
+  }
+  function startWarm(src) {
+    WARMED[src] = 2;
+    warmActive++;
+    loadOneImg(src).then(function () { warmActive--; pumpWarm(); });
+  }
+  function pumpWarm() {
+    while (warmActive < WARM_CONCURRENCY && warmQ.length) {
+      var u = warmQ.shift();
+      if (WARMED[u] === 2) continue;
+      startWarm(u);
+    }
+  }
+  function warmImg(u, urgent) {
+    if (!u || S.SINGLE) return;
+    var src = S.asset(u);
+    if (!src || WARMED[src] === 2) return;
+    if (urgent) {
+      // 進牌桌時手牌與出場角色直接插隊（即使原本排在佇列後方也立刻先抓）
+      if (WARMED[src] === 1) {
+        var qi = warmQ.indexOf(src);
+        if (qi >= 0) warmQ.splice(qi, 1);
+      }
+      startWarm(src);
+    } else if (!WARMED[src]) {
+      WARMED[src] = 1;
+      warmQ.push(src);
+      pumpWarm();
+    }
   }
   UI.preloadArt = function () {
     if (UI._preloaded || S.SINGLE) return;   // 離線單檔版：素材都已經在檔案裡，不用預先讀
     UI._preloaded = true;
-    // 主選單只預載輕量介面圖，87 張卡面（約 17.7 MB 解碼 VRAM）延後至進入牌桌後再溫和分批暖機
     var uiUrls = ['btn_gold', 'btn_red', 'btn_blue', 'btn_green', 'btn_purple', 'btn_brown', 'mark_lock', 'mark_see', 'mark_tiger', 'flag_jun', 'flag_qian', 'flag_te', 'panel_me',
       'emblem_jun', 'emblem_qian', 'emblem_te', 'divider_wave', 'agent-01', 'agent-02', 'agent-03', 'agent-04', 'agent-05', 'agent-06']
       .map(function (n) { return 'assets/ui/' + n + '.webp'; }).concat(['assets/cards/back.webp', 'assets/roles/back.webp']);
-    uiUrls.forEach(warmImg);
-  };
-  UI.warmDeckArt = function () {
-    if (UI._deckWarmed || S.SINGLE) return;
-    UI._deckWarmed = true;
-    // 進入牌桌後在閒置時分批暖機其餘卡面（不強留 Image 物件），避免出牌飛行動畫途中才解碼造成卡頓或白牌
-    var idx = 0, list = S.Cards || [];
-    var defer = window.requestIdleCallback || function (fn) { return setTimeout(fn, 180); };
-    function chunk() {
-      if (document.hidden) { setTimeout(chunk, 1000); return; }
-      var end = Math.min(list.length, idx + 12);
-      for (; idx < end; idx++) warmImg('assets/cards/full/' + pad(list[idx].id) + '.webp');
-      if (idx < list.length) defer(chunk);
+    uiUrls.forEach(function (u) { warmImg(u, false); });
+    // 牌面不可懶載入：開機立即平行預載＋解碼全部 87 張卡面與 25 位角色圖，避免抽牌時才載入
+    var cards = S.Cards || [];
+    for (var i = 0; i < cards.length; i++) warmImg('assets/cards/full/' + pad(cards[i].id) + '.webp', false);
+    var roles = S.Roles || [];
+    for (var r = 0; r < roles.length; r++) {
+      var rImg = S.R && S.R.img ? S.R.img(roles[r].id) : null;
+      if (rImg) warmImg(rImg, false);
     }
-    setTimeout(function () { defer(chunk); }, 400);
   };
   UI.preloadMatchArt = function (g) {
     if (S.SINGLE || !g) return;
@@ -242,12 +275,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
     g.players.forEach(function (p) {
       if (p.role && !seenRoles[p.role] && S.R && S.R.img(p.role)) {
         seenRoles[p.role] = 1;
-        warmImg(S.R.img(p.role));
+        warmImg(S.R.img(p.role), true);
       }
     });
     var me = g.players[UI.me];
-    if (me && me.hand) me.hand.forEach(function (c) { warmImg('assets/cards/full/' + pad(c.id) + '.webp'); });
-    UI.warmDeckArt();
+    if (me && me.hand) me.hand.forEach(function (c) { warmImg('assets/cards/full/' + pad(c.id) + '.webp', true); });
+    if (g.deck) {
+      for (var i = g.deck.length - 1, lim = Math.max(0, g.deck.length - 16); i >= lim; i--) {
+        warmImg('assets/cards/full/' + pad(g.deck[i].id) + '.webp', true);
+      }
+    }
   };
   // 開場的身分橫幅動畫（只給玩家自己看；電腦本來就只知道自己的身分，這只是畫面）。
   // auto＝6.5 秒後自動關閉；點一下也可以提早關。點自己玩家欄的徽章可以再看一次（不自動關）。

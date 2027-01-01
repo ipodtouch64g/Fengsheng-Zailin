@@ -583,8 +583,12 @@ class BrowserUIParityTests(unittest.TestCase):
               const ta = document.getElementById('hs-note-input');
               ta.value = 'E2E 復盤測試筆記';
               document.querySelector('[data-act="save-note"]').click();
-              await new Promise(r => setTimeout(r, 80));
-              const saved = await FS.HistoryStore.getMatch(mid);
+              let saved = null;
+              for (let w = 0; w < 20; w++) {
+                await new Promise(r => setTimeout(r, 50));
+                saved = await FS.HistoryStore.getMatch(mid);
+                if (saved && saved.note === 'E2E 復盤測試筆記') break;
+              }
               const md = FS.PromptExport.buildMarkdown(saved);
               return {
                 godHands,
@@ -742,31 +746,50 @@ class BrowserUIParityTests(unittest.TestCase):
         finally:
             ctx.close()
 
-    def test_10_sw_range_206_lazy_guides_deferred_warming_and_prod_bundle(self):
-        """Verify all r10 perf optimizations:
-        1. Main menu defers 87-card warming & lazy-loads guides.js while keeping role-pick badges identical
-        2. Service Worker caches audio assets and slices Range: bytes=... into exact 206 Partial Content locally
+    def test_10_sw_range_206_lazy_guides_eager_cards_and_prod_bundle(self):
+        """Verify all r11 perf optimizations:
+        1. All 87 card faces & 25 role images are eagerly preloaded & decoded on startup (0 card fetches on draw!)
+           while guides.js remains lazy with full role-pick badges via GuideMeta
+        2. Service Worker splits CODE_CACHE vs persistent ASSET_CACHE, caches audio and slices Range into 206 locally
         3. Service Worker serves versioned ?v= CSS/JS Cache-First (0 repeat server hits)
         4. scripts/build-deploy.mjs builds a 3-request minified bundle with full functional & CSS parity
         """
         import tempfile
 
-        # 1. Modular app: deferred 87-card warming & lazy guides.js (yet role-pick badges still render immediately)
+        # 1. Modular app: eager 87-card preload & decode on startup (zero lazy-load on draw) + lazy guides.js
         ctx, page, errors, _ = self.new_tablet_page("index.html")
         try:
-            page.wait_for_timeout(900)
-            menu_state = page.evaluate("""() => ({
-              guideLoaded: !!window.FS.Guide,
-              hasGuideMeta: !!(window.FS.GuideMeta && Object.keys(window.FS.GuideMeta).length === 25),
-              deckWarmed: !!window.FS.UI._deckWarmed,
-              warmedCardCount: Object.keys(window.FS.UI._warmed || {}).filter(k => k.includes('assets/cards/full/')).length
-            })""")
+            page.wait_for_function(
+                """() => {
+                  const d = window.FS && window.FS.UI && window.FS.UI._decoded;
+                  if (!d) return false;
+                  const cards = Object.keys(d).filter(k => k.includes('assets/cards/full/'));
+                  const roles = Object.keys(d).filter(k => k.includes('assets/roles/'));
+                  return cards.length === 87 && roles.length >= 25 &&
+                    cards.every(k => d[k].complete && d[k].naturalWidth > 0) &&
+                    roles.every(k => d[k].complete && d[k].naturalWidth > 0);
+                }""",
+                timeout=15000,
+            )
+            menu_state = page.evaluate("""() => {
+              const d = window.FS.UI._decoded || {};
+              return {
+                guideLoaded: !!window.FS.Guide,
+                hasGuideMeta: !!(window.FS.GuideMeta && Object.keys(window.FS.GuideMeta).length === 25),
+                decodedCardCount: Object.keys(d).filter(k => k.includes('assets/cards/full/') && d[k].complete && d[k].naturalWidth > 0).length,
+                decodedRoleCount: Object.keys(d).filter(k => k.includes('assets/roles/') && d[k].complete && d[k].naturalWidth > 0).length
+              };
+            }""")
             self.assertFalse(menu_state["guideLoaded"], "guides.js must be lazy-loaded, not eager on main menu")
             self.assertTrue(menu_state["hasGuideMeta"], "Lightweight GuideMeta (25 roles) must exist at boot")
-            self.assertFalse(menu_state["deckWarmed"], "87-card warming must be deferred until match start")
-            self.assertEqual(menu_state["warmedCardCount"], 0, "Main menu must not decode full cards")
+            self.assertEqual(menu_state["decodedCardCount"], 87, "All 87 card faces must be eagerly preloaded & decoded before match start")
+            self.assertGreaterEqual(menu_state["decodedRoleCount"], 25, "All role portraits must be eagerly preloaded & decoded before match start")
 
-            # Start a roles match BEFORE loading guides.js: role picker must still render pos badges & yellow '!' buttons
+            # Track any new card image network fetches after entering the match (must be 0!)
+            draw_card_reqs = []
+            page.on("request", lambda r: draw_card_reqs.append(r.url) if "assets/cards/full/" in r.url else None)
+
+            # Start a roles match BEFORE loading guides.js: role picker must still render pos badges, yellow '!' buttons, and flush portraits
             page.locator("#btn-start").click()
             page.wait_for_timeout(600)
             page.evaluate("""() => {
@@ -774,26 +797,41 @@ class BrowserUIParityTests(unittest.TestCase):
               if (id && !id.classList.contains('hidden')) id.click();
             }""")
             page.wait_for_selector("#modal .rpick", timeout=8000)
-            pick_state = page.evaluate("""() => ({
-              guideStillLazy: !window.FS.Guide,
-              deckWarmed: !!window.FS.UI._deckWarmed,
-              rpickCount: document.querySelectorAll('#modal .rpick').length,
-              gbtnCount: document.querySelectorAll('#modal .rpick .gbtn').length,
-              posCount: document.querySelectorAll('#modal .rpick .rp-pos .gpos').length,
-              firstPosText: (document.querySelector('#modal .rpick .rp-pos .gpos') || {}).textContent || ''
-            })""")
+            pick_state = page.evaluate("""() => {
+              const artChecks = [...document.querySelectorAll('#modal .rph-card.has-art')].map(card => {
+                const art = card.querySelector('.rp-art');
+                const cr = card.getBoundingClientRect(), ar = art ? art.getBoundingClientRect() : null;
+                return ar ? { leftDiff: Math.abs(ar.left - cr.left), rightDiff: Math.abs(ar.right - cr.right) } : null;
+              });
+              return {
+                guideStillLazy: !window.FS.Guide,
+                rpickCount: document.querySelectorAll('#modal .rpick').length,
+                gbtnCount: document.querySelectorAll('#modal .rpick .gbtn').length,
+                posCount: document.querySelectorAll('#modal .rpick .rp-pos .gpos').length,
+                firstPosText: (document.querySelector('#modal .rpick .rp-pos .gpos') || {}).textContent || '',
+                artChecks
+              };
+            }""")
             self.assertTrue(pick_state["guideStillLazy"], "guides.js stays unloaded until user actually clicks guide")
-            self.assertTrue(pick_state["deckWarmed"], "Entering match must trigger deferred deck warming")
             self.assertGreaterEqual(pick_state["rpickCount"], 3)
             self.assertEqual(pick_state["gbtnCount"], pick_state["rpickCount"], "Every role pick card must show '!' button")
             self.assertEqual(pick_state["posCount"], pick_state["rpickCount"], "Every role pick card must show position badge")
             self.assertTrue(len(pick_state["firstPosText"]) >= 2)
+            for ac in pick_state["artChecks"]:
+                self.assertIsNotNone(ac)
+                self.assertLessEqual(ac["leftDiff"], 2.5, f"Role pick portrait left edge misaligned: {ac}")
+                self.assertLessEqual(ac["rightDiff"], 2.5, f"Role pick portrait right edge misaligned (260px vs 330px bug): {ac}")
 
             # Clicking '!' lazy-loads guides.js and opens the full role guide modal
             page.locator("#modal .rpick .gbtn").first.click()
             page.wait_for_selector("#guide:not(.hidden) .ghead", timeout=5000)
             self.assertTrue(page.evaluate("() => !!window.FS.Guide"), "Clicking '!' must lazy-load FS.Guide")
             page.locator("#guide .gclose").click()
+
+            # Pick a role and enter table: drawing hand cards must trigger 0 new card network fetches!
+            page.locator("#modal .rpick").first.click()
+            page.wait_for_selector("#hand .card", timeout=8000)
+            self.assertEqual(draw_card_reqs, [], f"Cards must NOT lazy-load when drawn; unexpected fetches: {draw_card_reqs}")
             self.assertEqual(errors, [])
         finally:
             ctx.close()
@@ -856,6 +894,9 @@ class BrowserUIParityTests(unittest.TestCase):
                 page.reload(wait_until="networkidle")
                 controlled = page.evaluate("() => !!navigator.serviceWorker.controller")
                 self.assertTrue(controlled, "Reloaded page must be controlled by Service Worker")
+                cache_names = page.evaluate("() => caches.keys()")
+                self.assertTrue(any("fengsheng-code-" in k for k in cache_names), f"Missing CODE_CACHE in {cache_names}")
+                self.assertTrue(any("fengsheng-assets-" in k for k in cache_names), f"Missing persistent ASSET_CACHE in {cache_names}")
 
                 # Reset server hit counters and verify Range 206 caching for audio + Cache-First for versioned CSS
                 with hits_lock:
