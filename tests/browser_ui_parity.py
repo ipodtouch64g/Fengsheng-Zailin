@@ -984,7 +984,81 @@ class BrowserUIParityTests(unittest.TestCase):
                 ctx.close()
                 srv.shutdown()
 
+    def test_11_camp_hint_popover_and_tile_hitbox(self):
+        # Verify the baked-in 「陣營筆記」 tile button on #me opens the fair Bayesian #camphint popover cleanly on iPad (8P) & iPhone (5P)
+        cases = [
+            ("ipad_8p", {"width": 1210, "height": 834}, 8, "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"),
+            ("iphone_5p", {"width": 852, "height": 393}, 5, "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"),
+        ]
+        for label, vp, n_players, ua in cases:
+            ctx = self.browser.new_context(viewport=vp, has_touch=True, is_mobile=("iPhone" in ua), user_agent=ua)
+            page = ctx.new_page()
+            errors = []
+            failed_http = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("response", lambda r: failed_http.append((r.status, r.url)) if r.status >= 400 else None)
+            try:
+                page.goto(f"{self.base_url}/index.html", wait_until="networkidle")
+                page.evaluate("""(n) => {
+                  const g = new FS.Game({ players: n, markers: true, roles: false, agents: true, humanSeat: 0, startSeat: 0 });
+                  g.setup();
+                  g.players.forEach(p => { p.ctrl = p.human ? FS.UI.controller : FS.AI.controller; if (!p.human) p.aiLevel = 'expert'; });
+                  FS.AI.attach(g);
+                  FS.Recorder.attach(g, { humanSeat: 0, aiLevel: 'expert', save: false });
+                  FS.Main.game = g;
+                  FS.Main.show('game');
+                  FS.UI.init(g, { humanSeat: 0 });
+                }""", n_players)
+                page.wait_for_selector("#me .me-hint-btn", timeout=4000)
+
+                # Click the 「陣營筆記」 tile button on #me
+                page.locator("#me .me-hint-btn").click()
+                page.wait_for_selector("#camphint", timeout=3000)
+
+                info = page.evaluate("""() => {
+                  const box = document.getElementById('camphint');
+                  const r = box.getBoundingClientRect();
+                  const rows = Array.from(box.querySelectorAll('.ch-row')).map(el => {
+                    const nums = Array.from(el.querySelectorAll('.ch-p b')).map(b => parseInt(b.textContent, 10));
+                    const sure = el.querySelector('.ch-sure');
+                    return { sum: sure ? 100 : nums.reduce((a, b) => a + b, 0), text: el.textContent.trim() };
+                  });
+                  return {
+                    rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
+                    vw: window.innerWidth,
+                    vh: window.innerHeight,
+                    rows,
+                    btnActive: document.querySelector('#me .me-hint-btn').classList.contains('on'),
+                    hasSvgIcon: Boolean(box.querySelector('.ch-ico'))
+                  };
+                }""")
+
+                self.assertTrue(info["btnActive"], f"{label}: button should have .on class while open")
+                self.assertTrue(info["hasSvgIcon"], f"{label}: header should render inline SVG reticle icon")
+                self.assertEqual(len(info["rows"]), n_players - 1, f"{label}: expected {n_players - 1} opponent rows")
+                for row in info["rows"]:
+                    self.assertEqual(row["sum"], 100, f"{label}: row probabilities must sum to 100: {row}")
+                r = info["rect"]
+                self.assertGreaterEqual(r["left"], -1, f"{label}: #camphint clipped left: {r}")
+                self.assertGreaterEqual(r["top"], -1, f"{label}: #camphint clipped top: {r}")
+                self.assertLessEqual(r["right"], info["vw"] + 1, f"{label}: #camphint clipped right: {r} vs {info['vw']}")
+                self.assertLessEqual(r["bottom"], info["vh"] + 1, f"{label}: #camphint clipped bottom: {r} vs {info['vh']}")
+
+                # Close via close button, reopen, then close via Escape
+                page.locator("#camphint .ch-close").click()
+                self.assertEqual(page.locator("#camphint").count(), 0, f"{label}: .ch-close must close popover")
+                page.locator("#me .me-hint-btn").click()
+                page.wait_for_selector("#camphint", timeout=3000)
+                page.keyboard.press("Escape")
+                self.assertEqual(page.locator("#camphint").count(), 0, f"{label}: Escape must close popover")
+
+                self.assertEqual(failed_http, [], f"{label}: HTTP errors: {failed_http}")
+                self.assertEqual(errors, [], f"{label}: page errors: {errors}")
+            finally:
+                ctx.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
 

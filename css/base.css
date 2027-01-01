@@ -489,7 +489,11 @@ html.mob #btns .btn-opt input { width: 30px; height: 30px; }
 #me .pf.mine .stats { inset: 0; margin: 0; display: block; pointer-events: none; }
 #me .pf.mine .st { position: absolute; top: 33.94%; width: 8.97%; height: 9.94%; display: flex; align-items: center; justify-content: center; background: none; border: 0; box-shadow: none; pointer-events: auto; font-size: 1.45em; font-family: "Noto Serif TC", "Songti TC", "PMingLiU", serif; font-weight: 900; color: #fff6df; text-shadow: 0 2px 4px #000, 0 0 8px rgba(0, 0, 0, .8); line-height: 1; }
 #me .pf.mine .st.hand { left: 32.12%; } #me .pf.mine .st.r { left: 43.12%; } #me .pf.mine .st.b { left: 60.89%; } #me .pf.mine .st.k { left: 72.25%; }
-#me .pf.mine .st.mynote-tile { left: 83.91%; }
+#me .pf.mine .st.mynote-tile { left: 83.91%; pointer-events: none; }
+#me .me-hint-btn { left: 82.6%; top: 16.6%; width: 11.4%; height: 28.8%; padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 3; clip-path: polygon(10% 0, 90% 0, 100% 10%, 100% 90%, 90% 100%, 10% 100%, 0 90%, 0 10%); transition: background .15s, box-shadow .15s; }
+#me .me-hint-btn:hover, #me .me-hint-btn.on { background: rgba(255, 224, 138, .12); box-shadow: inset 0 0 0 2px rgba(243, 210, 132, .68); }
+#me .me-hint-btn:active { background: rgba(255, 224, 138, .22); }
+#me .me-hint-btn:focus-visible { outline: 3px solid #ffdc84; outline-offset: 2px; }
 #me .pf.mine .st.k.warn { color: #ff8478; animation: none; text-shadow: 0 0 8px #ff3a2a, 0 2px 4px #000; }
 #me .emblem.tile { width: 2.6em; height: 2.6em; } #me .idbadge.tile { font-size: .5em; }
 #me .me-dual { left: 51.91%; top: 32.73%; width: 9.45%; height: 11.39%; display: flex; align-items: center; justify-content: center; gap: .3em; font-weight: 900; font-size: 1.2em; color: #f3d9ff; text-shadow: 0 1px 3px #000; }
@@ -1083,6 +1087,7 @@ html:not(.mob) #me .pf.mine { font-size: calc(var(--mb) * .062); }
 html:not(.mob) #me .me-art { background: none; border: 0 solid transparent; border-image-source: var(--fsa5); border-image-slice: 316 550 223 550 fill; border-image-width: calc(var(--mb) * 0.581952) 50% calc(var(--mb) * 0.410681) 50%; border-image-repeat: stretch; }
 html:not(.mob) #me .me-flag { top: calc(var(--mb) * .1285); height: calc(var(--mb) * .1988); }
 html:not(.mob) #me .pf.mine .st { top: calc(var(--mb) * .3394); height: calc(var(--mb) * .0994); }
+html:not(.mob) #me .me-hint-btn { top: calc(var(--mb) * .166); height: calc(var(--mb) * .288); }
 html:not(.mob) #me .me-dual { top: calc(var(--mb) * .3273); height: calc(var(--mb) * .1139); }
 html:not(.mob) #me .pf.mine .sendmark { top: calc(var(--mb) * .43); }
 html:not(.mob) #me .pf.mine .av { top: calc(var(--mb) * .2036); bottom: calc(var(--mb) * .3625); height: auto; }

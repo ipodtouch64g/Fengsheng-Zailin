@@ -853,6 +853,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     $('gridpick').classList.add('hidden'); $('gridpick').innerHTML = '';
     $('idintro').className = 'hidden'; $('idintro').innerHTML = '';
     $('dirpick').className = 'hidden'; $('dirpick').innerHTML = ''; UI.closeNote();
+    if (UI.closeCampHint) UI.closeCampHint();
     $('fx').innerHTML = ''; UI.clearPlayed(); UI.clearPath(); UI.buttons([]); UI.prompt('');
     UI.feedEl().innerHTML = '';
     UI.buildFrames(); UI.renderAll(); UI.layoutSeats(true);   // 內容填好後再排一次，高度才準

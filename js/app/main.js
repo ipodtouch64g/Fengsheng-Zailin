@@ -151,7 +151,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureTut() {
     if (S.Tut && !S.Tut._lazy) return Promise.resolve(S.Tut);
     if (!tutLoadP) {
-      var urls = (S.LAZY_URLS && S.LAZY_URLS.tut) || ['js/data/tutorial-lessons.js?v=r12', 'js/ui/tutorial.js?v=r12'];
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.tut) || ['js/data/tutorial-lessons.js?v=r13', 'js/ui/tutorial.js?v=r13'];
       tutLoadP = loadScriptSeq(urls)
         .then(function () { return S.Tut; })
         .catch(function (err) { tutLoadP = null; Main.error(err); throw err; });
@@ -162,7 +162,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureGuides() {
     if (S.Guide) return Promise.resolve(S.Guide);
     if (!guideLoadP) {
-      var urls = (S.LAZY_URLS && S.LAZY_URLS.guides) || ['js/data/guides.js?v=r12'];
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.guides) || ['js/data/guides.js?v=r13'];
       guideLoadP = loadScriptSeq(urls)
         .then(function () { return S.Guide; })
         .catch(function (err) { guideLoadP = null; Main.error(err); throw err; });
@@ -184,8 +184,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureHistory() {
     if (S.HistoryView && S.PromptExport) return Promise.resolve(S.HistoryView);
     if (!histLoadP) {
-      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.histCss) || 'css/history-theme.css?v=r12';
-      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.hist) || ['js/core/prompt-export.js?v=r12', 'js/ui/history-view.js?v=r12'];
+      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.histCss) || 'css/history-theme.css?v=r13';
+      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.hist) || ['js/core/prompt-export.js?v=r13', 'js/ui/history-view.js?v=r13'];
       histLoadP = Promise.all([loadStyleOnce(cssHref), ensureGuides()])
         .then(function () { return loadScriptSeq(jsUrls); })
         .then(function () { return S.HistoryView; })
@@ -221,7 +221,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     Main.musicStart();
     g.start().catch(Main.error);
   };
-  Main.toMenu = function () { if (S.Tut) S.Tut.stop(); if (S.HistoryView) S.HistoryView.close(); UI.game = null; Main.game = null; stopBgm(); $('modal').classList.add('hidden'); show('menu'); };
+  Main.toMenu = function () { if (S.Tut) S.Tut.stop(); if (S.HistoryView) S.HistoryView.close(); if (UI.closeCampHint) UI.closeCampHint(); UI.game = null; Main.game = null; stopBgm(); $('modal').classList.add('hidden'); show('menu'); };
   Main.show = show;
   Main.error = function (e) {
     console.error(e);

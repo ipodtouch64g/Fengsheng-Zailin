@@ -340,7 +340,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
         var myTile = function (cls, title) { return '<div class="st ' + cls + '" title="' + title + '"><b></b></div>'; };
         f.innerHTML = '<div class="me-art"></div><div class="idb me-flag" title="點一下再看一次你的身分"></div>' + av +
           '<div class="me-status"><i></i><span></span></div><div class="stats">' + myTile('hand', '手牌數') + myTile('r', '紅色（潛伏）情報，雙色也算') + myTile('b', '藍色（軍情）情報，雙色也算') +
-          myTile('k', '假情報：三張就死亡') + '<div class="st mynote-tile" title="你的陣營"></div></div><div class="me-note"></div><div class="slots me-slots"></div>' + SENDMARK + '<div class="pcu"></div>';
+          myTile('k', '假情報：三張就死亡') + '<div class="st mynote-tile" title="陣營機率提示"></div></div><button type="button" class="me-hint-btn" title="陣營機率提示（點擊查看各玩家陣營機率）" aria-label="陣營機率提示"></button><div class="me-note"></div><div class="slots me-slots"></div>' + SENDMARK + '<div class="pcu"></div>';
       } else f.innerHTML = '<div class="turnring"></div>' + av + stats + '<div class="slots"></div>' + SENDMARK;
       var sil = f.querySelector('.sil');
       if (sil) sil.style.filter = 'hue-rotate(' + (p.seat * 47) + 'deg)';
@@ -652,11 +652,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
     });
     sl.innerHTML = html;
   };
-  UI.renderFrames = function () { UI.game.players.forEach(UI.updateFrame); };
+  UI.renderFrames = function () { UI.game.players.forEach(UI.updateFrame); if (UI.refreshCampHint) UI.refreshCampHint(); };
   UI.onFrameClick = function (seat, ev) {
     var g = UI.game, chip = ev.target.closest ? ev.target.closest('.chip') : null;
     if (UI.suppressClick) return;
     if (seat === UI.me && !UI.tgt && ev.target.closest && ev.target.closest('.idb')) { UI.showIdentity(g.players[UI.me].identity, false); return; }
+    if (seat === UI.me && !UI.tgt && ev.target.closest && ev.target.closest('.me-hint-btn, .mynote-tile')) {
+      if (UI.toggleCampHint) UI.toggleCampHint(ev.target.closest('.me-hint-btn') || ev.target.closest('.mynote-tile'));
+      return;
+    }
     if (chip && UI.tgtIntel) {
       var id = +chip.dataset.cid, hit = null;
       UI.tgtIntel.list.forEach(function (o) { if (o.seat === seat && o.cardId === id) hit = o; });

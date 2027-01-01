@@ -137,3 +137,96 @@ test('FS.Recorder captures steps, Expert AI decisions, identity exposure curve, 
   assert.ok(md.includes('完整對局逐動軌跡'), 'Prompt must include chronological god-view timeline');
   assert.ok(md.includes('第3回合應保留識破'), 'Prompt must include user note');
 });
+
+test('FS.Recorder.getBeliefs provides fair, non-cheating live camp probabilities summing to 100% for qian, jun, and te players', () => {
+  function setupWithHumanCamp(players, humanCamp, seed) {
+    const { FS } = loadFSIntoVM(modScripts, { seed });
+    const g = new FS.Game({
+      players,
+      markers: true,
+      roles: true,
+      agents: true,
+      humanSeat: 0,
+      startSeat: 0
+    });
+    g.setup();
+    // Swap seat 0 into the requested camp while preserving exact pool counts
+    if (g.players[0].identity !== humanCamp) {
+      const donor = g.players.find((p) => p.seat !== 0 && p.identity === humanCamp);
+      assert.ok(donor, `Pool for ${players}P must contain camp ${humanCamp}`);
+      donor.identity = g.players[0].identity;
+      g.players[0].identity = humanCamp;
+    }
+    FS.AI.attach(g);
+    FS.Recorder.attach(g, { humanSeat: 0, aiLevel: 'expert', save: false });
+    return { FS, g };
+  }
+
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+
+  // 1. Exact Turn-0 combinatorial priors for all 3 camps (5P: qian=2, jun=2, te=1)
+  const expected5P = {
+    qian: { qian: 25, jun: 50, te: 25 },
+    jun: { qian: 50, jun: 25, te: 25 },
+    te: { qian: 50, jun: 50, te: 0 }
+  };
+  for (const [camp, exp] of Object.entries(expected5P)) {
+    const { FS, g } = setupWithHumanCamp(5, camp, 1001);
+    const snap = plain(FS.Recorder.getBeliefs(g, 0));
+    assert.equal(snap.rows.length, 4);
+    for (const row of snap.rows) {
+      assert.equal(row.confirmed, null);
+      assert.deepEqual(row.probs, exp, `5P Turn-0 prior mismatch for human=${camp}`);
+      assert.equal(row.probs.qian + row.probs.jun + row.probs.te, 100);
+    }
+  }
+
+  // 2. Exact Turn-0 combinatorial prior for 8P te human (pool: qian=3, jun=3, te=2 -> 3/7, 3/7, 1/7)
+  {
+    const { FS, g } = setupWithHumanCamp(8, 'te', 1002);
+    const snap = plain(FS.Recorder.getBeliefs(g, 0));
+    assert.equal(snap.rows.length, 7);
+    for (const row of snap.rows) {
+      assert.deepEqual(row.probs, { qian: 43, jun: 43, te: 14 });
+      assert.equal(row.probs.qian + row.probs.jun + row.probs.te, 100);
+    }
+  }
+
+  // 3. Zero-cheating invariant + live belief update for both camp (jun) and agent (te) humans
+  for (const humanCamp of ['jun', 'te']) {
+    const a = setupWithHumanCamp(5, humanCamp, 2026);
+    const b = setupWithHumanCamp(5, humanCamp, 2026);
+    // Permute hidden identities among seats 1..4 in game b without revealing them
+    const hiddenIds = b.g.players.slice(1).map((p) => p.identity);
+    hiddenIds.push(hiddenIds.shift());
+    b.g.players.slice(1).forEach((p, idx) => { p.identity = hiddenIds[idx]; });
+
+    // Emit an identical public event: seat 1 sends a red card and seat 2 receives it
+    const redCard = a.FS.Cards.find((c) => c.color === 'red');
+    const ev = { seat: 2, card: redCard, ctx: { sender: 1, mode: 'wen', dir0: 1, wasFaceUp: true } };
+    a.g.emit('receive', ev);
+    b.g.emit('receive', ev);
+
+    const snapA = plain(a.FS.Recorder.getBeliefs(a.g, 0));
+    const snapB = plain(b.FS.Recorder.getBeliefs(b.g, 0));
+    assert.deepEqual(snapA, snapB, `getBeliefs must NEVER depend on unrevealed opponent identities (human=${humanCamp})`);
+    const seat1 = snapA.rows.find((r) => r.seat === 1);
+    assert.ok(seat1.probs.qian > 50, `Expected seat 1 qian prob > 50 after sending red card (human=${humanCamp}), got ${seat1.probs.qian}`);
+    for (const row of snapA.rows) {
+      assert.equal(row.probs.qian + row.probs.jun + row.probs.te, 100);
+    }
+  }
+
+  // 4. Fallback without Recorder attached (e.g., tutorial mode)
+  {
+    const { FS } = loadFSIntoVM(modScripts, { seed: 3030 });
+    const g = new FS.Game({ players: 5, markers: true, roles: false, agents: true, humanSeat: 0, startSeat: 0 });
+    g.setup();
+    const snap = FS.Recorder.getBeliefs(g, 0);
+    assert.equal(snap.rows.length, 4);
+    for (const row of snap.rows) {
+      assert.equal(row.probs.qian + row.probs.jun + row.probs.te, 100);
+    }
+  }
+});
+
