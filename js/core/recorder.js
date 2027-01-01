@@ -71,7 +71,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var players = g.players.slice();
     players[seat] = shadowMe;
     shadow.players = players;
-    var mems = (g.aiMem || []).map(function (x, i) { return i === seat ? cloneMem(mem) : cloneMem(x); });
+    // AI 決策只讀寫 g.aiMem[me.seat]，不需深拷貝其餘電腦座位的記憶物件
+    var mems = new Array(g.players.length);
+    mems[seat] = cloneMem(mem);
     shadow.aiMem = mems;
     return { g: shadow, me: shadowMe };
   }
@@ -699,6 +701,17 @@ var FS = globalThis.FS || (globalThis.FS = {});
       // 建立專屬人類座位的「專家 AI 獨立記憶」（僅觀察人類合法可見事件，完全不碰活體 g.aiMem）
       var shadowHuman = Object.assign({}, hp, { aiLevel: 'expert' });
       var expertHumanMem = S.AI && S.AI.newMem ? S.AI.newMem(g, shadowHuman) : null;
+      // 觀察事件複用單一原型委派影子物件，避免每個事件都新建 shadow 與深拷貝全場 aiMem 造成 GC 壓力
+      var obsMe = Object.create(hp);
+      obsMe.aiLevel = 'expert';
+      var obsPlayers = g.players.slice();
+      obsPlayers[humanSeat] = obsMe;
+      var obsMems = new Array(g.players.length);
+      obsMems[humanSeat] = expertHumanMem;
+      var obsGame = Object.create(g);
+      obsGame.rand = function () { return 0.5; };
+      obsGame.players = obsPlayers;
+      obsGame.aiMem = obsMems;
       var humanTurnActions = [];
       var pendingSendDec = null;   // 等待本回合情報接收結果，事後回填上帝視角結果
       var pendingArriveDec = null;
@@ -863,13 +876,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
       // 訂閱所有引擎事件
       g.on(function (type, d) {
         if (finished) return;
-        // 同步更新人類獨立專家 AI 記憶（只讀公開＋人類合法可見資訊）
+        // 同步更新人類獨立專家 AI 記憶（只讀公開＋人類合法可見資訊；複用影子物件零額外 GC 配置）
         if (expertHumanMem && S.AI && S.AI.obs && S.AI.obs[type] && hp.alive) {
           try {
-            var sg = makeShadowGame(g, humanSeat, expertHumanMem);
-            // 直接傳入真實 expertHumanMem 以累積整個對局的合法貝氏信念
-            sg.g.aiMem[humanSeat] = expertHumanMem;
-            S.AI.obs[type](sg.g, sg.me, expertHumanMem, d);
+            S.AI.obs[type](obsGame, obsMe, expertHumanMem, d);
           } catch (e) {}
         }
 

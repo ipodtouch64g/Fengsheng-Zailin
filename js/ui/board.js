@@ -126,9 +126,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
     r.skills.forEach(function (x) {
       h += '<div class="rsk"><b>' + x.name + tagName(x.tag) + '</b>' + esc(x.text) + (x.tag ? '<span class="rsk-n">' + (x.tag === 'hide' ? '暴露（面朝上）時才能用，用了會隱藏角色' : '隱藏（面朝下）時才能用，用了會暴露角色') + '</span>' : '') + '</div>';
     });
-    h += '<div class="th">機密任務（身分是特工時的勝利條件）：' + esc(S.R.missionPlain(id)) + (S.Guide && S.Guide[id] ? '　難度 ' + UI.starsHTML(S.Guide[id].stars) : '') + '</div>';
+    var gi = UI.guideInfo ? UI.guideInfo(id) : (S.Guide && S.Guide[id]);
+    h += '<div class="th">機密任務（身分是特工時的勝利條件）：' + esc(S.R.missionPlain(id)) + (gi ? '　難度 ' + UI.starsHTML(gi.stars) : '') + '</div>';
     if (S.MISSION_PLAIN[id]) h += '<div class="th mis-card">卡面：' + esc(r.mission) + (S.MISSION_DUAL[id] ? '（' + S.DUAL_NOTE + '）' : '') + '</div>';
-    if (S.Guide && S.Guide[id]) h += '<div class="th gb-hint"><b class="gb-dot">！</b>點' + (p ? '角色圖' : '牌') + '右上角的黃色「！」看攻略：定位、技能白話、任務難度、常見問題</div>';
+    if (gi) h += '<div class="th gb-hint"><b class="gb-dot">！</b>點' + (p ? '角色圖' : '牌') + '右上角的黃色「！」看攻略：定位、技能白話、任務難度、常見問題</div>';
     if (!r.ready) h += '<div class="th">這個角色還沒做好，暫時不會發到牌桌上。</div>';
     return h + '</div>';
   };
@@ -173,7 +174,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var tip = 'r' + p.seat;
     if (av.dataset.tip !== tip) av.dataset.tip = tip;
     var gb = fe ? fe.gb : av.querySelector('.gbtn');   // 看得到是哪位角色才有「！」攻略鈕
-    if (r && S.Guide && S.Guide[r.id]) {
+    var hasGuide = r && (UI.guideInfo ? UI.guideInfo(r.id) : (S.Guide && S.Guide[r.id]));
+    if (hasGuide) {
       if (!gb || gb.dataset.guide !== r.id) {
         if (gb) gb.parentNode.removeChild(gb);
         av.insertAdjacentHTML('beforeend', UI.guideBtn(r.id, 'gb-frame'));
@@ -214,20 +216,25 @@ var FS = globalThis.FS || (globalThis.FS = {});
   UI.preloadArt = function () {
     if (UI._preloaded || S.SINGLE) return;   // 離線單檔版：素材都已經在檔案裡，不用預先讀
     UI._preloaded = true;
+    // 主選單只預載輕量介面圖，87 張卡面（約 17.7 MB 解碼 VRAM）延後至進入牌桌後再溫和分批暖機
     var uiUrls = ['btn_gold', 'btn_red', 'btn_blue', 'btn_green', 'btn_purple', 'btn_brown', 'mark_lock', 'mark_see', 'mark_tiger', 'flag_jun', 'flag_qian', 'flag_te', 'panel_me',
       'emblem_jun', 'emblem_qian', 'emblem_te', 'divider_wave', 'agent-01', 'agent-02', 'agent-03', 'agent-04', 'agent-05', 'agent-06']
       .map(function (n) { return 'assets/ui/' + n + '.webp'; }).concat(['assets/cards/back.webp', 'assets/roles/back.webp']);
     uiUrls.forEach(warmImg);
-    // 閒置時分批暖機 87 張卡面（不強留 Image 物件），避免出牌飛行動畫途中才解碼造成卡頓或白牌
+  };
+  UI.warmDeckArt = function () {
+    if (UI._deckWarmed || S.SINGLE) return;
+    UI._deckWarmed = true;
+    // 進入牌桌後在閒置時分批暖機其餘卡面（不強留 Image 物件），避免出牌飛行動畫途中才解碼造成卡頓或白牌
     var idx = 0, list = S.Cards || [];
-    var defer = window.requestIdleCallback || function (fn) { return setTimeout(fn, 200); };
+    var defer = window.requestIdleCallback || function (fn) { return setTimeout(fn, 180); };
     function chunk() {
       if (document.hidden) { setTimeout(chunk, 1000); return; }
-      var end = Math.min(list.length, idx + 16);
+      var end = Math.min(list.length, idx + 12);
       for (; idx < end; idx++) warmImg('assets/cards/full/' + pad(list[idx].id) + '.webp');
       if (idx < list.length) defer(chunk);
     }
-    setTimeout(function () { defer(chunk); }, 700);
+    setTimeout(function () { defer(chunk); }, 400);
   };
   UI.preloadMatchArt = function (g) {
     if (S.SINGLE || !g) return;
@@ -240,6 +247,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     });
     var me = g.players[UI.me];
     if (me && me.hand) me.hand.forEach(function (c) { warmImg('assets/cards/full/' + pad(c.id) + '.webp'); });
+    UI.warmDeckArt();
   };
   // 開場的身分橫幅動畫（只給玩家自己看；電腦本來就只知道自己的身分，這只是畫面）。
   // auto＝6.5 秒後自動關閉；點一下也可以提早關。點自己玩家欄的徽章可以再看一次（不自動關）。
@@ -541,7 +549,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
       ntHtml = '<div><b class="camp-' + p.identity + '">' + S.CAMP[p.identity] + '</b>・目標：' + GOAL[p.identity] + '</div>' + warn;
     } else if (p.identity === 'te' || p.role === 'xiangshui') {
       var gid = p.role === 'xiangshui' ? (coverOk(p) ? p.flags.covered : 'xiangshui') : p.role;   // 「！」看任務那個角色的攻略（香水看蓋著的那張；還沒揭曉時看香水自己）
-      var mg = gid && S.Guide && S.Guide[gid] ? UI.guideBtn(gid, 'gb-mis', ' data-focus="mission"') : '';
+      var mgInfo = gid && (UI.guideInfo ? UI.guideInfo(gid) : (S.Guide && S.Guide[gid]));
+      var mg = mgInfo ? UI.guideBtn(gid, 'gb-mis', ' data-focus="mission"') : '';
       var mt = p.role ? misShort(p) : '（沒有角色）';
       var head = p.identity === 'te' ? '<b class="camp-te">特工</b>：' : '';
       ntHtml = '<div class="mis-line"><span class="mis' + (mt.length > 30 ? ' long' : '') + '">' + head + esc(mt) + mg + '</span></div>' + warn;
@@ -576,15 +585,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (p.identity === 'te') lines.push('另一個勝法：存有六張真情報（雙色只算一張）。');
     var art = id ? S.R.fullImg(id) : null;
     h = (art ? '<img src="' + art + '" alt="">' : '<div class="rtip-ph back">？</div>') + '<div class="mt-body"><div class="tt">' + title + '</div>';
+    var gi = id && (UI.guideInfo ? UI.guideInfo(id) : (S.Guide && S.Guide[id]));
     if (!id) h += '<div class="mt-main">' + (p.flags.covered ? '還沒揭曉：看完絕密任務的說明框才會顯示。' : '開局會抽一張角色牌蓋著，它的任務就是你的絕密任務。') + '</div>';
     else {
       var r = S.RoleById[id];
-      h += '<div class="mt-role">' + r.name + (S.Guide && S.Guide[id] ? '　難度 ' + UI.starsHTML(S.Guide[id].stars) : '') + '</div><div class="mt-main">' + esc(S.R.missionPlain(id)) + '</div>';
+      h += '<div class="mt-role">' + r.name + (gi ? '　難度 ' + UI.starsHTML(gi.stars) : '') + '</div><div class="mt-main">' + esc(S.R.missionPlain(id)) + '</div>';
       if (S.MISSION_DUAL[id]) h += '<div class="mt-sub">' + S.DUAL_NOTE + '。</div>';
       if (S.MISSION_PLAIN[id]) h += '<div class="mt-card">卡面：' + esc(r.mission) + '</div>';
     }
     h += lines.map(function (x) { return '<div class="mt-sub">' + x + '</div>'; }).join('');
-    if (id && S.Guide && S.Guide[id]) h += '<div class="mt-sub gb-hint">點任務旁的黃色「！」看 ' + S.RoleById[id].name + ' 的攻略</div>';
+    if (gi) h += '<div class="mt-sub gb-hint">點任務旁的黃色「！」看 ' + S.RoleById[id].name + ' 的攻略</div>';
     return h + '</div>';
   };
   // 自己的「已獲情報數」：紅 3 格、雙色 2 格、藍 3 格、黑 2 格；超過格數時最後一格寫 ×張數

@@ -742,6 +742,201 @@ class BrowserUIParityTests(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_10_sw_range_206_lazy_guides_deferred_warming_and_prod_bundle(self):
+        """Verify all r10 perf optimizations:
+        1. Main menu defers 87-card warming & lazy-loads guides.js while keeping role-pick badges identical
+        2. Service Worker caches audio assets and slices Range: bytes=... into exact 206 Partial Content locally
+        3. Service Worker serves versioned ?v= CSS/JS Cache-First (0 repeat server hits)
+        4. scripts/build-deploy.mjs builds a 3-request minified bundle with full functional & CSS parity
+        """
+        import tempfile
+
+        # 1. Modular app: deferred 87-card warming & lazy guides.js (yet role-pick badges still render immediately)
+        ctx, page, errors, _ = self.new_tablet_page("index.html")
+        try:
+            page.wait_for_timeout(900)
+            menu_state = page.evaluate("""() => ({
+              guideLoaded: !!window.FS.Guide,
+              hasGuideMeta: !!(window.FS.GuideMeta && Object.keys(window.FS.GuideMeta).length === 25),
+              deckWarmed: !!window.FS.UI._deckWarmed,
+              warmedCardCount: Object.keys(window.FS.UI._warmed || {}).filter(k => k.includes('assets/cards/full/')).length
+            })""")
+            self.assertFalse(menu_state["guideLoaded"], "guides.js must be lazy-loaded, not eager on main menu")
+            self.assertTrue(menu_state["hasGuideMeta"], "Lightweight GuideMeta (25 roles) must exist at boot")
+            self.assertFalse(menu_state["deckWarmed"], "87-card warming must be deferred until match start")
+            self.assertEqual(menu_state["warmedCardCount"], 0, "Main menu must not decode full cards")
+
+            # Start a roles match BEFORE loading guides.js: role picker must still render pos badges & yellow '!' buttons
+            page.locator("#btn-start").click()
+            page.wait_for_timeout(600)
+            page.evaluate("""() => {
+              const id = document.getElementById('idintro');
+              if (id && !id.classList.contains('hidden')) id.click();
+            }""")
+            page.wait_for_selector("#modal .rpick", timeout=8000)
+            pick_state = page.evaluate("""() => ({
+              guideStillLazy: !window.FS.Guide,
+              deckWarmed: !!window.FS.UI._deckWarmed,
+              rpickCount: document.querySelectorAll('#modal .rpick').length,
+              gbtnCount: document.querySelectorAll('#modal .rpick .gbtn').length,
+              posCount: document.querySelectorAll('#modal .rpick .rp-pos .gpos').length,
+              firstPosText: (document.querySelector('#modal .rpick .rp-pos .gpos') || {}).textContent || ''
+            })""")
+            self.assertTrue(pick_state["guideStillLazy"], "guides.js stays unloaded until user actually clicks guide")
+            self.assertTrue(pick_state["deckWarmed"], "Entering match must trigger deferred deck warming")
+            self.assertGreaterEqual(pick_state["rpickCount"], 3)
+            self.assertEqual(pick_state["gbtnCount"], pick_state["rpickCount"], "Every role pick card must show '!' button")
+            self.assertEqual(pick_state["posCount"], pick_state["rpickCount"], "Every role pick card must show position badge")
+            self.assertTrue(len(pick_state["firstPosText"]) >= 2)
+
+            # Clicking '!' lazy-loads guides.js and opens the full role guide modal
+            page.locator("#modal .rpick .gbtn").first.click()
+            page.wait_for_selector("#guide:not(.hidden) .ghead", timeout=5000)
+            self.assertTrue(page.evaluate("() => !!window.FS.Guide"), "Clicking '!' must lazy-load FS.Guide")
+            page.locator("#guide .gclose").click()
+            self.assertEqual(errors, [])
+        finally:
+            ctx.close()
+
+        # 2 & 3. Production minified bundle + real Service Worker 206 Range & versioned Cache-First test
+        with tempfile.TemporaryDirectory() as tmpdir:
+            subprocess.check_call(
+                ["node", str(REPO_ROOT / "scripts" / "build-deploy.mjs"), tmpdir],
+                cwd=str(REPO_ROOT),
+                stdout=subprocess.DEVNULL,
+            )
+            tmp_path = Path(tmpdir)
+            hits = {}
+            hits_lock = threading.Lock()
+
+            class TrackingHandler(http.server.SimpleHTTPRequestHandler):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, directory=tmpdir, **kwargs)
+
+                def log_message(self, format, *args):
+                    pass
+
+                def do_GET(self):
+                    with hits_lock:
+                        hits[self.path] = hits.get(self.path, 0) + 1
+                    super().do_GET()
+
+            srv = ThreadedHTTPServer(("127.0.0.1", 0), TrackingHandler)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            bundle_url = f"http://127.0.0.1:{port}"
+
+            ctx = self.browser.new_context(
+                viewport={"width": 1024, "height": 768},
+                has_touch=True,
+                is_mobile=False,
+                service_workers="allow",
+                user_agent="Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+            )
+            page = ctx.new_page()
+            errors = []
+            failed_http = []
+            boot_code_reqs = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("response", lambda r: failed_http.append((r.status, r.url)) if r.status >= 400 else None)
+            page.on("request", lambda r: boot_code_reqs.append(r.url) if (".css" in r.url or ".js" in r.url) and "/sw.js" not in r.url else None)
+            try:
+                page.goto(f"{bundle_url}/index.html", wait_until="networkidle")
+                # Core boot must load only the 3 bundled CSS/JS files (app.min.css, viewport.min.js, app.min.js)
+                non_prefetch = [u for u in boot_code_reqs if any(x in u for x in ("app.min.css", "viewport.min.js", "app.min.js"))]
+                self.assertEqual(len(set(non_prefetch)), 3, f"Expected 3 core bundled files, got {boot_code_reqs}")
+
+                # Wait for SW to install & activate, then reload so SW controls the page
+                sw_ready = page.evaluate("""async () => {
+                  const reg = await navigator.serviceWorker.ready;
+                  return !!reg.active;
+                }""")
+                self.assertTrue(sw_ready, "Service Worker must activate on bundled site")
+                page.reload(wait_until="networkidle")
+                controlled = page.evaluate("() => !!navigator.serviceWorker.controller")
+                self.assertTrue(controlled, "Reloaded page must be controlled by Service Worker")
+
+                # Reset server hit counters and verify Range 206 caching for audio + Cache-First for versioned CSS
+                with hits_lock:
+                    hits.clear()
+
+                audio_path = "/assets/voice/male/mode_mi.mp3"
+                disk_bytes = (tmp_path / audio_path.lstrip("/")).read_bytes()
+                total_len = len(disk_bytes)
+
+                range_results = page.evaluate("""async (url) => {
+                  const reqs = ['bytes=0-1', 'bytes=0-1023', 'bytes=-16'];
+                  const out = [];
+                  for (const r of reqs) {
+                    const res = await fetch(url, { headers: { Range: r } });
+                    const buf = new Uint8Array(await res.arrayBuffer());
+                    out.push({
+                      range: r,
+                      status: res.status,
+                      contentRange: res.headers.get('content-range'),
+                      contentLength: res.headers.get('content-length'),
+                      acceptRanges: res.headers.get('accept-ranges'),
+                      bytes: Array.from(buf)
+                    });
+                  }
+                  return out;
+                }""", f"{bundle_url}{audio_path}")
+
+                # All 3 Range fetches must return 206 with exact byte slices, and server was hit AT MOST ONCE!
+                self.assertEqual(range_results[0]["status"], 206)
+                self.assertEqual(range_results[0]["contentRange"], f"bytes 0-1/{total_len}")
+                self.assertEqual(bytes(range_results[0]["bytes"]), disk_bytes[0:2])
+                self.assertEqual(range_results[1]["status"], 206)
+                self.assertEqual(range_results[1]["contentRange"], f"bytes 0-1023/{total_len}")
+                self.assertEqual(bytes(range_results[1]["bytes"]), disk_bytes[0:1024])
+                self.assertEqual(range_results[2]["status"], 206)
+                self.assertEqual(range_results[2]["contentRange"], f"bytes {total_len - 16}-{total_len - 1}/{total_len}")
+                self.assertEqual(bytes(range_results[2]["bytes"]), disk_bytes[-16:])
+
+                with hits_lock:
+                    audio_server_hits = hits.get(audio_path, 0)
+                self.assertEqual(audio_server_hits, 1, f"SW must cache audio after 1st Range request; got {audio_server_hits} server hits")
+
+                # Verify versioned ?v= CSS/JS is Cache-First (0 server hits on subsequent fetches!)
+                ver_css = page.evaluate("() => document.querySelector('link[rel=\"stylesheet\"]').getAttribute('href')")
+                with hits_lock:
+                    hits.clear()
+                css_status = page.evaluate("""async (href) => {
+                  const r1 = await fetch(href);
+                  const r2 = await fetch(href);
+                  return [r1.status, r2.status];
+                }""", ver_css)
+                self.assertEqual(css_status, [200, 200])
+                with hits_lock:
+                    css_server_hits = hits.get("/" + ver_css, 0)
+                self.assertEqual(css_server_hits, 0, f"Versioned CSS ({ver_css}) must serve Cache-First with 0 server hits, got {css_server_hits}")
+
+                # Verify all lazy minified bundles open cleanly (guides.min.js, tutorial.min.js, history.min.js + css)
+                page.locator("#btn-guide").click()
+                page.wait_for_selector("#guide:not(.hidden) .gl-card", timeout=5000)
+                page.locator("#guide .gclose").click()
+
+                page.locator("#btn-cards").click()
+                page.wait_for_selector("#cardlist:not(.hidden)", timeout=5000)
+                page.locator("#cardlist .cl-close").click()
+
+                page.locator("#btn-history").click()
+                page.wait_for_selector("#history-overlay:not(.hidden)", timeout=5000)
+                page.locator('#history-overlay [data-act="close"]').click()
+
+                # Verify starting a game works cleanly on the minified production bundle
+                page.locator("#btn-start").click()
+                page.wait_for_selector("#game:not(.hidden)", timeout=5000)
+                page.wait_for_timeout(400)
+
+                self.assertEqual(failed_http, [], f"HTTP errors in production bundle: {failed_http}")
+                self.assertEqual(errors, [], f"Page errors in production bundle: {errors}")
+            finally:
+                ctx.close()
+                srv.shutdown()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+

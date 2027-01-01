@@ -151,12 +151,25 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureTut() {
     if (S.Tut && !S.Tut._lazy) return Promise.resolve(S.Tut);
     if (!tutLoadP) {
-      tutLoadP = loadScriptSeq(['js/data/tutorial-lessons.js?v=r9', 'js/ui/tutorial.js?v=r9'])
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.tut) || ['js/data/tutorial-lessons.js?v=r10', 'js/ui/tutorial.js?v=r10'];
+      tutLoadP = loadScriptSeq(urls)
         .then(function () { return S.Tut; })
         .catch(function (err) { tutLoadP = null; Main.error(err); throw err; });
     }
     return tutLoadP;
   }
+  var guideLoadP = null;
+  function ensureGuides() {
+    if (S.Guide) return Promise.resolve(S.Guide);
+    if (!guideLoadP) {
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.guides) || ['js/data/guides.js?v=r10'];
+      guideLoadP = loadScriptSeq(urls)
+        .then(function () { return S.Guide; })
+        .catch(function (err) { guideLoadP = null; Main.error(err); throw err; });
+    }
+    return guideLoadP;
+  }
+  Main.ensureGuides = ensureGuides;
   var histLoadP = null, histCssLoaded = false;
   function loadStyleOnce(href) {
     if (S.SINGLE || histCssLoaded) return Promise.resolve();
@@ -171,8 +184,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureHistory() {
     if (S.HistoryView && S.PromptExport) return Promise.resolve(S.HistoryView);
     if (!histLoadP) {
-      histLoadP = loadStyleOnce('css/history-theme.css?v=r9')
-        .then(function () { return loadScriptSeq(['js/core/prompt-export.js?v=r9', 'js/ui/history-view.js?v=r9']); })
+      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.histCss) || 'css/history-theme.css?v=r10';
+      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.hist) || ['js/core/prompt-export.js?v=r10', 'js/ui/history-view.js?v=r10'];
+      histLoadP = Promise.all([loadStyleOnce(cssHref), ensureGuides()])
+        .then(function () { return loadScriptSeq(jsUrls); })
         .then(function () { return S.HistoryView; })
         .catch(function (err) { histLoadP = null; Main.error(err); throw err; });
     }

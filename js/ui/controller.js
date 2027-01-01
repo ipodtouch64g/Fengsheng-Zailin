@@ -348,7 +348,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var me0 = g.players[UI.me], how = me0.identity === 'te' ? '你是特工：照特工規則，完成就獲勝，和同時完成的特工一起贏'
         : '完成就單獨獲勝；跟自己陣營的勝利同時達成時，陣營一起贏' + (d.role === 'qibai' || d.role === 'yidianyuan' ? '<br>敵方陣營宣勝時你存有兩張同色，就攔下並單獨獲勝' : '');
       // 使用者 2026-11-28：絕密任務要給玩家確認才能關閉，也要有「！」看簡介（簡介＝那個角色的攻略，不另寫）
-      var body = '<span class="tl">絕密任務</span>　你蓋著的角色是 <b>' + S.RoleById[d.role].name + '</b>' + (S.Guide && S.Guide[d.role] ? UI.guideBtn(d.role, 'gb-mis', ' data-focus="mission"') : '') +
+      var hasG = UI.guideInfo ? UI.guideInfo(d.role) : (S.Guide && S.Guide[d.role]);
+      var body = '<span class="tl">絕密任務</span>　你蓋著的角色是 <b>' + S.RoleById[d.role].name + '</b>' + (hasG ? UI.guideBtn(d.role, 'gb-mis', ' data-focus="mission"') : '') +
         '<br>任務：' + esc(S.R.missionPlain(d.role)) + (S.MISSION_DUAL[d.role] ? '<br><span class="sub">' + S.DUAL_NOTE + '</span>' : '') + '<br><span class="sub">' + how + '</span>' +
         '<br><span class="sub">只有你看得到；之後可以點自己玩家欄任務旁的黃色「！」再看一次</span>';
       var art = S.R.fullImg(d.role);   // 使用者 2026-11-29：「絕密任務也顯示所抽到的角色卡圖」
@@ -683,13 +684,14 @@ var FS = globalThis.FS || (globalThis.FS = {});
       UI.prompt('選擇你的角色', true); UI.buttons([]);
       var meP = UI.game.players[UI.me], amTe = meP && meP.identity === 'te';
       function cardHTML(id) {
-        var r = S.RoleById[id], img = S.R.fullImg(id), gd = S.Guide && S.Guide[id];
+        var r = S.RoleById[id], img = S.R.fullImg(id), gd = UI.guideInfo ? UI.guideInfo(id) : (S.Guide && S.Guide[id]);
+        var posName = gd ? (UI.guidePosName ? UI.guidePosName(gd.pos) : (S.GuidePos && S.GuidePos[gd.pos] && S.GuidePos[gd.pos].name || '')) : '';
         // 說明只在卡面上出現（使用者 2026-11-24：收得太遲鈍）
         return '<div class="rpick" data-rid="' + id + '"><div class="rph-card' + (img ? ' has-art' : '') + '" data-tip="R' + id + '">' + (img ? '<img class="rp-art" src="' + img + '" alt="">' : '') +
           '<b>' + r.name + '</b><small>' + esc(r.title) + '</small>' + r.skills.map(function (x) { return '<p><b>' + x.name + tagName(x.tag) + '</b>' + esc(x.text) + '</p>'; }).join('') + '</div>' +
           (gd ? UI.guideBtn(id, 'gb-card') : '') +
           '<div class="rp-cap">' + r.name + (r.status ? '<i>狀態角色</i>' : '') + '</div>' +
-          (gd ? '<div class="rp-pos"><b class="gpos pos-' + gd.pos + '">' + S.GuidePos[gd.pos].name + '</b>' + (amTe ? '任務 ' + UI.starsHTML(gd.stars) : '') + '</div>' : '') + '</div>';
+          (gd ? '<div class="rp-pos"><b class="gpos pos-' + gd.pos + '">' + posName + '</b>' + (amTe ? '任務 ' + UI.starsHTML(gd.stars) : '') + '</div>' : '') + '</div>';
       }
       var p = UI.modal('<h2>選擇你的角色</h2><p class="rp-note">從 ' + opts.length + ' 張角色牌中選一張（點牌選它；滑鼠停在牌上或長按可以看技能說明；點右上角黃色「！」看攻略' + (amTe ? '，星星是機密任務的難度' : '') + '）。其他人也同時在選，選完一起放上牌桌。</p><div class="rpicks">' + opts.map(cardHTML).join('') + '</div>',
         opts.map(function (id) { return { label: '選 ' + S.RoleById[id].name, cls: 'gold', value: id }; }), { cls: 'rolepick' });
