@@ -3,6 +3,8 @@
 #history-overlay {
   position: absolute;
   inset: 0;
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  box-sizing: border-box;
   z-index: 275;
   background: radial-gradient(ellipse at 50% 45%, rgba(10, 20, 17, .82), rgba(3, 7, 6, .94));
   display: flex;

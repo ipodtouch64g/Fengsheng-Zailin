@@ -32,7 +32,7 @@
 }
 .poster-frame {
   position: absolute;
-  inset: 21px;
+  inset: calc(21px + var(--safe-t)) calc(21px + var(--safe-r)) calc(21px + var(--safe-b)) calc(21px + var(--safe-l));
   border: 1px solid #cbae6e63;
   pointer-events: none;
 }
@@ -52,9 +52,9 @@
 .poster-frame i:nth-child(3) { right: -1px; bottom: -1px; transform: rotate(180deg); }
 .poster-frame i:nth-child(4) { left: -1px; bottom: -1px; transform: rotate(270deg); }
 #menu-top {
-  top: 43px;
+  top: calc(43px + var(--safe-t));
   left: auto;
-  right: 51px;
+  right: calc(51px + var(--safe-r));
   z-index: 2;
 }
 #menu-top .mini {
@@ -70,9 +70,10 @@
 #menu-panel, html.mob #menu-panel {
   --notch: 18px;
   --shape: polygon(var(--notch) 0, calc(100% - var(--notch)) 0, 100% var(--notch), 100% calc(100% - var(--notch)), calc(100% - var(--notch)) 100%, var(--notch) 100%, 0 calc(100% - var(--notch)), 0 var(--notch));
-  width: min(1320px, 91%);
+  left: calc(50% + (var(--safe-l) - var(--safe-r)) / 2);
+  width: min(1320px, calc(91% - var(--safe-l) - var(--safe-r)));
   top: auto;
-  bottom: 5.8%;
+  bottom: calc(5.8% + var(--safe-b));
   padding: 20px 43px 16px;
   border: 0;
   border-radius: 0;
@@ -321,12 +322,12 @@
   line-height: 1.35;
   text-align: center;
 }
-html.mob .poster-frame { inset: 10px; }
-html.mob #menu-top { right: 34px; top: 24px; }
+html.mob .poster-frame { inset: calc(10px + var(--safe-t)) calc(10px + var(--safe-r)) calc(10px + var(--safe-b)) calc(10px + var(--safe-l)); }
+html.mob #menu-top { right: calc(34px + var(--safe-r)); top: calc(24px + var(--safe-t)); }
 html.mob #menu-top .mini { height: 50px; font-size: 20px; }
 html.mob #menu-panel {
-  width: min(1280px, 95%);
-  bottom: 3%;
+  width: min(1280px, calc(95% - var(--safe-l) - var(--safe-r)));
+  bottom: calc(3% + var(--safe-dash-b));
   padding: 11px 32px 12px;
 }
 html.mob .menu-heading { margin-bottom: 6px; }

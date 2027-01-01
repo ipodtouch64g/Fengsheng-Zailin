@@ -8,6 +8,8 @@
   --btn-w: 230px; --btn-h: 58px; --btn-fs: 25px;
   --prompt-fs: 27px; --log-fs: 16px; --phase-h: 30px;
   --red: #c8362e; --blue: #2f6fd0; --gray: #6a6f76; --gold: #e3bd62;
+  --safe-t: 0px; --safe-r: 0px; --safe-b: 0px; --safe-l: 0px; --safe-dash-b: 0px;
+  --safe-top-bar: var(--safe-t); --safe-table-t: 0px;
 }
 html.mob {
   --fs: 20px;
@@ -16,10 +18,19 @@ html.mob {
   --dash-h: 272px; --side-w: 330px; --me-w: 511px; --me-av-h: 132px;
   --btn-w: 250px; --btn-h: 74px; --btn-fs: 31px;
   --prompt-fs: 28px; --log-fs: 19px; --phase-h: 30px;
+  --safe-top-bar: 0px; --safe-table-t: var(--safe-t);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #000; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { margin: 0; height: 100%; background: #070c0a; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 body { position: fixed; inset: 0; font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Heiti TC", sans-serif; color: #e9e6df; }
+/* iOS/iPadOS 26 獨立 PWA 模式（加入主畫面）：不可用 position:fixed 裁切，否則底部會少一段狀態列高度露出底色 */
+html.ios-sa, html.ios-sa body { position: relative; inset: auto; width: 100%; height: 100vh; height: 100lvh; min-height: 100vh; min-height: 100lvh; overflow: hidden; overscroll-behavior: none; background: #101a15; }
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    html, body { position: relative; inset: auto; width: 100%; height: 100vh; height: 100lvh; min-height: 100vh; min-height: 100lvh; overflow: hidden; overscroll-behavior: none; background: #101a15; }
+  }
+}
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #07090b; font-size: var(--fs); }
 .screen { position: absolute; inset: 0; }
 .hidden { display: none !important; }
@@ -1081,3 +1092,35 @@ html:not(.mob) #me .me-status { top: auto; bottom: calc(var(--mb) * .1795); heig
 html:not(.mob) #me .me-slots .ms { top: auto; bottom: calc(var(--mb) * .1842); height: calc(var(--mb) * .0703); }
 /* 電腦版手牌加高（2026-11-29 v0.3.28，使用者：「手牌也能拉高一點沒關係」）：玩家欄拉高後手牌區高 215，118×164→133×185；選取時抬起 14% 剛好到玩家欄上緣 */
 html:not(.mob) #hand .card { --card-w: 133px; --card-h: 185px; }
+
+/* ===== Apple HIG 滿版無黑邊安全區（靈動島／iPad 狀態列／底部 Home 指示條）=====
+   所有底圖與舞台皆 100% 滿版延伸，僅互動區塊與彈窗依舞台安全區變數（--safe-t/r/b/l）內縮；
+   非異形屏／桌面環境變數皆為 0px，與原版座標 100% 一致。 */
+#game {
+  --safe-table-r: 0px;
+  grid-template-columns: 1fr calc(var(--side-w) + var(--safe-r));
+  grid-template-rows: calc(var(--top-h) + var(--safe-top-bar)) 1fr calc(var(--dash-h) + var(--safe-dash-b));
+}
+#game.side-off {
+  --safe-table-r: var(--safe-r);
+  grid-template-columns: 1fr 0;
+}
+#dash {
+  padding: 10px calc(14px + var(--safe-table-r)) calc(10px + var(--safe-dash-b)) calc(14px + var(--safe-l));
+}
+#dash #poyimine {
+  right: calc(16px + var(--safe-table-r));
+  bottom: calc(6px + var(--safe-dash-b));
+}
+#phasebar {
+  padding-left: var(--safe-l);
+  padding-right: var(--safe-table-r);
+}
+#gtitle {
+  left: calc(50% + (var(--safe-l) - var(--safe-r)) / 2);
+  top: calc(50% + var(--safe-t) / 2);
+}
+#modal, #guide, #cardlist, #idintro {
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+}
+

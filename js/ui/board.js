@@ -350,7 +350,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (force) UI._invRects();
     var tb = $('table'), W = tb.clientWidth, H = tb.clientHeight - phaseH();
     var f0 = UI.frames[others[0]], fw = f0.offsetWidth, fh = f0.offsetHeight;
-    var key = (UI._framesGen || 0) + '|' + k + '|' + UI.me + '|' + (V.mob ? 1 : 0) + '|' + W + '|' + H + '|' + fw + '|' + fh;
+    var sf = V.safe || { t: 0, r: 0, b: 0, l: 0 };
+    var sl = sf.l || 0, sr = $('game').classList.contains('side-off') ? (sf.r || 0) : 0, st = V.mob ? (sf.t || 0) : 0;
+    var key = (UI._framesGen || 0) + '|' + k + '|' + UI.me + '|' + (V.mob ? 1 : 0) + '|' + W + '|' + H + '|' + fw + '|' + fh + '|' + sl + ',' + sr + ',' + st;
     UI._layoutDirty = false;
     if (key === UI._lastLayoutKey) return;
     UI._lastLayoutKey = key;
@@ -359,27 +361,27 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var m = V.mob ? 10 : 12, gap = V.mob ? 10 : 14, aisle = V.mob ? 16 : 22;
     var c = SIDES[k] || SIDES[7], R = c[0], T = c[1], L = c[2], pos = [];
     function col(cnt, x) {   // 由下往上
-      if (cnt === 1) return [{ x: x, y: Math.max(m, (H - fh) / 2) }];
-      if (cnt === 2) return [{ x: x, y: H - m - fh }, { x: x, y: Math.max(m, H - m - 2 * fh - gap) }];
+      if (cnt === 1) return [{ x: x, y: Math.max(st + m, st + (H - st - fh) / 2) }];
+      if (cnt === 2) return [{ x: x, y: H - m - fh }, { x: x, y: Math.max(st + m, H - m - 2 * fh - gap) }];
       return [];
     }
-    pos = pos.concat(col(R, W - m - fw));
-    var x0 = L ? m + fw + aisle : m, x1 = R ? W - m - fw - aisle : W - m;
-    for (i = T - 1; i >= 0; i--) pos.push({ x: x0 + (x1 - x0) * (i + 0.5) / T - fw / 2, y: m });
-    pos = pos.concat(col(L, m).reverse());
+    pos = pos.concat(col(R, W - sr - m - fw));
+    var x0 = L ? sl + m + fw + aisle : sl + m, x1 = R ? W - sr - m - fw - aisle : W - sr - m;
+    for (i = T - 1; i >= 0; i--) pos.push({ x: x0 + (x1 - x0) * (i + 0.5) / T - fw / 2, y: st + m });
+    pos = pos.concat(col(L, sl + m).reverse());
     others.forEach(function (seat, j) {
       var f = UI.frames[seat], p = pos[j] || pos[pos.length - 1];
       f.style.right = ''; f.style.left = Math.round(p.x) + 'px'; f.style.top = Math.round(p.y) + 'px';
     });
     // 中央空區（表格座標）：使用中的牌、訊息框、提示都放在這裡
-    var cx0 = L ? m + fw : 0, cx1 = R ? W - m - fw : W, cy0 = T ? m + fh : 0, cy1 = H;
+    var cx0 = L ? sl + m + fw : sl, cx1 = R ? W - sr - m - fw : W - sr, cy0 = T ? st + m + fh : st, cy1 = H;
     UI.center = { x0: cx0, x1: cx1, y0: cy0, y1: cy1 };
     var mid = (cx0 + cx1) / 2;
     $('played').style.left = mid + 'px'; $('played').style.top = ((cy0 + cy1 - (V.mob ? 48 : 70)) / 2) + 'px';   // 上排與下方提示之間的正中（手機版提示只有一行）
     $('toast').style.left = mid + 'px'; $('toast').style.top = (cy0 + (cy1 - cy0) * 0.3) + 'px'; $('toast').style.maxWidth = Math.max(420, cx1 - cx0 - 20) + 'px';
     $('prompt').style.left = mid + 'px'; $('prompt').style.maxWidth = Math.max(420, cx1 - cx0 - 24) + 'px';
     $('gridpick').style.left = mid + 'px';
-    var sf = UI.feedEl(); sf.style.left = mid + 'px'; sf.style.top = (cy0 + 8) + 'px'; sf.style.maxWidth = Math.max(420, cx1 - cx0 - 40) + 'px';
+    var sfEl = UI.feedEl(); sfEl.style.left = mid + 'px'; sfEl.style.top = (cy0 + 8) + 'px'; sfEl.style.maxWidth = Math.max(420, cx1 - cx0 - 40) + 'px';
   };
   UI.updateFrame = function (p) {
     var g = UI.game, f = UI.frames[p.seat], fe = f._e, c = g.counts(p), mine = p.seat === UI.me, over = !!g.result;
