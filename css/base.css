@@ -580,8 +580,8 @@ html.mob #dash #poyimine input { width: 28px; height: 28px; }
 #tip .rtip-ph.back { font-size: 2em; color: #c8b88f; background: repeating-linear-gradient(45deg, #24302a 0 12px, #1c2621 12px 24px); }
 #modal .box.rolepick { max-width: 1500px; }
 #modal .rp-note { color: #cfd6cf; }
-#modal .rpicks { display: flex; gap: 26px; justify-content: center; margin: 16px 0 8px; flex-wrap: wrap; }
-#modal .rpick { width: 300px; cursor: pointer; border-radius: 12px; transition: transform .15s, box-shadow .15s; }
+#modal .rpicks { display: flex; gap: 26px; justify-content: center; align-items: stretch; margin: 16px 0 8px; flex-wrap: wrap; }
+#modal .rpick { width: 300px; display: flex; flex-direction: column; cursor: pointer; border-radius: 12px; transition: transform .15s, box-shadow .15s; }
 #modal .rpick:hover { transform: translateY(-6px); box-shadow: 0 0 0 3px #e7c46c, 0 10px 28px #000; }
 #modal .rpick img { width: 300px; height: 418px; object-fit: cover; border-radius: 12px; display: block; }
 #modal .rph-card { width: 300px; height: 418px; box-sizing: border-box; padding: 16px 16px 10px; border-radius: 12px; overflow: hidden; text-align: left;
@@ -590,7 +590,7 @@ html.mob #dash #poyimine input { width: 28px; height: 28px; }
 #modal .rph-card > small { display: block; color: #c8b88f; margin: 4px 0 10px; }
 #modal .rph-card p { margin: 8px 0 0; }
 #modal .rph-card p b { color: #ffd76a; margin-right: 4px; }
-#modal .rp-cap { text-align: center; margin-top: 8px; font-weight: 900; font-size: 1.15em; color: #f5e6bf; }
+#modal .rp-cap { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; min-height: 1.55em; text-align: center; margin-top: 8px; font-weight: 900; font-size: 1.15em; color: #f5e6bf; }
 #modal .rp-cap i { font-style: normal; margin-left: 8px; font-size: .75em; padding: 1px 8px; border-radius: 6px; background: #4a3b6e; color: #e6dcff; }
 #modal .rp-st { text-align: left; line-height: 1.6; }
 #prompt .skn { color: #ffd76a; }
@@ -619,7 +619,7 @@ html.mob #modal .rph-card { font-size: 17px; }
 #modal table small.mis { color: #e8d7a2; display: inline-block; max-width: 360px; line-height: 1.35; }
 
 /* 角色頭貼（使用者提供的插圖）：選角色時上面是插圖、下面是技能 */
-#modal .rph-card.has-art { height: auto; min-height: 418px; padding-top: 0; }
+#modal .rph-card.has-art { flex: 1 1 auto; height: auto; min-height: 418px; padding-top: 0; }
 #modal .rph-card .rp-art { display: block; width: calc(100% + 32px); margin: 0 -16px 10px; height: 230px; object-fit: cover; object-position: 50% 25%; border-radius: 0; border-bottom: 1px solid #8c7b55; }
 #tip img { object-fit: cover; object-position: 50% 25%; }
 html.mob #modal .rph-card .rp-art { height: 190px; }
@@ -648,7 +648,7 @@ html.mob #fx .recv-big .rb-cap { font-size: 1.3em; }
 #me .pf.mine .av .gbtn.gb-frame { right: 7px; top: 7px; width: 34px; height: 34px; font-size: 21px; }
 #modal .rpick { position: relative; }
 #modal .rpick .gbtn.gb-card { position: absolute; right: -12px; top: -12px; z-index: 3; width: 46px; height: 46px; font-size: 29px; }
-#modal .rp-pos { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 5px; font-size: .95em; color: #e8dcbc; }
+#modal .rp-pos { flex: 0 0 auto; display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 5px; font-size: .95em; color: #e8dcbc; }
 .gbtn.gb-mis { width: 26px; height: 26px; font-size: 17px; margin-left: 6px; vertical-align: middle; }
 .gstars { white-space: nowrap; letter-spacing: .02em; }
 .gstars i { font-style: normal; color: #5f5a4b; }

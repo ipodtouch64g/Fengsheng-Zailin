@@ -798,18 +798,21 @@ class BrowserUIParityTests(unittest.TestCase):
             }""")
             page.wait_for_selector("#modal .rpick", timeout=8000)
             pick_state = page.evaluate("""() => {
-              const artChecks = [...document.querySelectorAll('#modal .rph-card.has-art')].map(card => {
+              const cards = [...document.querySelectorAll('#modal .rph-card.has-art')];
+              const artChecks = cards.map(card => {
                 const art = card.querySelector('.rp-art');
                 const cr = card.getBoundingClientRect(), ar = art ? art.getBoundingClientRect() : null;
-                return ar ? { leftDiff: Math.abs(ar.left - cr.left), rightDiff: Math.abs(ar.right - cr.right) } : null;
+                return ar ? { leftDiff: Math.abs(ar.left - cr.left), rightDiff: Math.abs(ar.right - cr.right), cardH: cr.height } : null;
               });
+              const posTops = [...document.querySelectorAll('#modal .rp-pos')].map(el => el.getBoundingClientRect().top);
               return {
                 guideStillLazy: !window.FS.Guide,
                 rpickCount: document.querySelectorAll('#modal .rpick').length,
                 gbtnCount: document.querySelectorAll('#modal .rpick .gbtn').length,
                 posCount: document.querySelectorAll('#modal .rpick .rp-pos .gpos').length,
                 firstPosText: (document.querySelector('#modal .rpick .rp-pos .gpos') || {}).textContent || '',
-                artChecks
+                artChecks,
+                posTops
               };
             }""")
             self.assertTrue(pick_state["guideStillLazy"], "guides.js stays unloaded until user actually clicks guide")
@@ -817,10 +820,14 @@ class BrowserUIParityTests(unittest.TestCase):
             self.assertEqual(pick_state["gbtnCount"], pick_state["rpickCount"], "Every role pick card must show '!' button")
             self.assertEqual(pick_state["posCount"], pick_state["rpickCount"], "Every role pick card must show position badge")
             self.assertTrue(len(pick_state["firstPosText"]) >= 2)
+            base_h = pick_state["artChecks"][0]["cardH"]
             for ac in pick_state["artChecks"]:
                 self.assertIsNotNone(ac)
                 self.assertLessEqual(ac["leftDiff"], 2.5, f"Role pick portrait left edge misaligned: {ac}")
                 self.assertLessEqual(ac["rightDiff"], 2.5, f"Role pick portrait right edge misaligned (260px vs 330px bug): {ac}")
+                self.assertAlmostEqual(ac["cardH"], base_h, delta=1.5, msg=f"Role pick cards must share equal height: {pick_state['artChecks']}")
+            for pt in pick_state["posTops"]:
+                self.assertAlmostEqual(pt, pick_state["posTops"][0], delta=1.5, msg=f"Role pick position badges must align horizontally: {pick_state['posTops']}")
 
             # Clicking '!' lazy-loads guides.js and opens the full role guide modal
             page.locator("#modal .rpick .gbtn").first.click()
