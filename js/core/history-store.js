@@ -12,7 +12,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
   var dbPromise = null;
   var memStore = [];        // IndexedDB 不可用（私密瀏覽／Node 測試）時的摘要陣列
   var memPayloads = {};     // id -> 壓縮後的 payload 列（與 IndexedDB PAYLOAD_STORE 同構）
-  var mutGen = 0;           // 防止背景舊格式遷移與刪除／清空競態
+  var clearGen = 0;         // 清空全部世代
+  var delGenById = {};      // 各對局獨立刪除世代（避免刪 A 局誤殺正在壓縮寫入的 B 局）
+  function isStale(id, cg, dg) { return cg !== clearGen || (delGenById[id] || 0) !== dg; }
 
   function hasIDB() {
     try { return typeof indexedDB !== 'undefined' && !!indexedDB; } catch (e) { return false; }
@@ -254,13 +256,14 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function migrateLegacyInBackground(legacyList) {
     if (migrating || !legacyList || !legacyList.length) return;
     migrating = true;
-    var gen = mutGen;
+    var cg = clearGen;
     var p = Promise.resolve();
     legacyList.forEach(function (rec) {
+      var dg = delGenById[rec.id] || 0;
       p = p.then(function () {
-        if (gen !== mutGen) return;
+        if (isStale(rec.id, cg, dg)) return;
         return packRecord(rec).then(function (packed) {
-          if (gen !== mutGen) return;
+          if (isStale(rec.id, cg, dg)) return;
           return txOp([STORE, PAYLOAD_STORE], 'readwrite', function (tx) {
             var os = tx.objectStore(STORE);
             var ps = tx.objectStore(PAYLOAD_STORE);
@@ -307,6 +310,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
     });
   }
 
+  function mergePreservedMeta(metaOnly, prev, clean) {
+    if (!prev) return;
+    if (!metaOnly.note && prev.note) metaOnly.note = prev.note;
+    if (metaOnly.enc == null && prev.enc != null) metaOnly.enc = prev.enc;
+    if (metaOnly.rawBytes == null && prev.rawBytes != null) metaOnly.rawBytes = prev.rawBytes;
+    if (metaOnly.gzBytes == null && prev.gzBytes != null) metaOnly.gzBytes = prev.gzBytes;
+    if (!metaOnly.stepCount && prev.stepCount) metaOnly.stepCount = prev.stepCount;
+    if (!clean.decSummary && prev.decSummary) metaOnly.decSummary = prev.decSummary;
+  }
+
   var Store = S.HistoryStore = {
     DB_NAME: DB_NAME,
     MAX_RECORDS: MAX_RECORDS,
@@ -315,21 +328,32 @@ var FS = globalThis.FS || (globalThis.FS = {});
     saveMatch: function (rec) {
       var clean = normalizeRecord(rec);
       if (!clean) return Promise.resolve(null);
-      var gen = mutGen;
+      var cg = clearGen, dg = delGenById[clean.id] || 0;
       if (!hasInlinePayload(clean)) {
-        // 僅有摘要欄位時只更新摘要表，不覆蓋既有壓縮軌跡
+        // 僅有摘要欄位時只更新摘要表，不覆蓋既有壓縮軌跡、備註與壓縮統計
         var metaOnly = buildMeta(clean);
         return txOp(STORE, 'readwrite', function (tx) {
-          tx.objectStore(STORE).put(metaOnly);
+          var os = tx.objectStore(STORE);
+          var gReq = os.get(metaOnly.id);
+          gReq.onsuccess = function () {
+            mergePreservedMeta(metaOnly, gReq.result, clean);
+            os.put(metaOnly);
+          };
           return { _val: clean };
         }).then(function (r) {
-          if (r.fallback) { memPutPacked(metaOnly, null); return clean; }
+          if (r.fallback) {
+            if (isStale(clean.id, cg, dg)) return clean;
+            var prevM = memStore.find(function (x) { return x.id === metaOnly.id; });
+            mergePreservedMeta(metaOnly, prevM, clean);
+            memPutPacked(metaOnly, null);
+            return clean;
+          }
           return openDB().then(pruneOld).then(function () { return clean; });
         });
       }
       // 先在交易外完成非同步 gzip 壓縮（IndexedDB 交易不可跨非同步 await）
       return packRecord(clean).then(function (packed) {
-        if (gen !== mutGen) return clean;   // 壓縮期間已被清空或刪除，放棄過期寫入
+        if (isStale(clean.id, cg, dg)) return clean;   // 壓縮期間已被清空或刪除，放棄過期寫入
         return txOp([STORE, PAYLOAD_STORE], 'readwrite', function (tx) {
           var os = tx.objectStore(STORE);
           var ps = tx.objectStore(PAYLOAD_STORE);
@@ -347,7 +371,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
           return { _val: clean };
         }).then(function (r) {
           if (r.fallback) {
-            if (gen !== mutGen) return clean;
+            if (isStale(clean.id, cg, dg)) return clean;
             if (!packed.meta.note) {
               var prev = memStore.find(function (x) { return x.id === packed.meta.id; });
               if (prev && prev.note) packed.meta.note = prev.note;
@@ -440,7 +464,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
 
     deleteMatch: function (id) {
       if (!id) return Promise.resolve(false);
-      mutGen++;
+      delGenById[id] = (delGenById[id] || 0) + 1;
       return txOp([STORE, PAYLOAD_STORE], 'readwrite', function (tx) {
         tx.objectStore(STORE).delete(id);
         tx.objectStore(PAYLOAD_STORE).delete(id);
@@ -457,7 +481,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
     },
 
     clearAll: function () {
-      mutGen++;
+      clearGen++;
+      delGenById = {};
       memStore = [];
       memPayloads = {};
       return txOp([STORE, PAYLOAD_STORE], 'readwrite', function (tx) {
@@ -525,6 +550,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
         var incoming = [];
         if (Array.isArray(parsed)) incoming = parsed;
         else if (parsed && Array.isArray(parsed.matches)) incoming = parsed.matches;
+        else if (parsed && parsed.match && parsed.match.id) incoming = [parsed.match];
         else if (parsed && parsed.id && Array.isArray(parsed.steps)) incoming = [parsed];
         else throw new Error('找不到有效的牌局紀錄（須含 matches 陣列或單局紀錄）');
 

@@ -67,19 +67,24 @@ var FS = globalThis.FS || (globalThis.FS = {});
       else if (t === 'opt' || t === 'seat' || t === 'cards' || t === 'pickIntel') { UI.prompt('等待 ' + p.name + ' 選擇'); await UI.think(0.5); }
     },
     use: async function (d, g) {
-      var e = d.entry, obj = useObj(e, g), nm = S.NAMES[e.name], col = LINECOL[e.name] || '#e9f1ff';
+      var e = d.entry, obj = useObj(e, g), nm = e.alt === 'kaowen' ? '拷問' : e.alt === 'jinji' ? '緊急下達' : S.NAMES[e.name], col = LINECOL[e.name] || '#e9f1ff';
       if (!d.response) UI.clearPlayed();
       cardVoice(e);
-      var who = obj && obj.seat != null && obj.seat !== e.user ? ' → ' + N(obj.seat) : (obj && obj.transit ? ' → 傳遞中的情報' : '');
+      var hasT1 = obj && obj.seat != null && obj.seat !== e.user;
+      var hasT2 = obj && obj.seat2 != null && obj.seat2 !== e.user;
+      var who = hasT1 ? ' → ' + N(obj.seat) + (hasT2 ? '、' + N(obj.seat2) : '') : (obj && obj.transit ? ' → 傳遞中的情報' : '');
       var cap = N(e.user) + who + (d.response ? '（響應）' : '');
       var box = UI.addPlayedCards([e.card], cap, secretFor(e));
       UI.playedMap[e.id] = box.querySelector('.card');
       UI.prompt(esc(g.useText(e)));
       await UI.flyCardIn(box, e.user, e.card, secretFor(e));   // 從出牌的人那裡慢慢打出來（使用者 2026-11-24）
       if (obj && obj.transit) { var x = $('transit'); if (x) UI.drawLine(e.id, e.user, center(x), nm, col); }
-      else if (obj && obj.seat != null && obj.seat !== e.user) UI.drawLine(e.id, e.user, obj.seat, nm, col);
-      UI.cu[e.id] = { from: e.user, to: obj && obj.seat != null && obj.seat !== e.user ? obj.seat : null, name: nm, col: col };
-      if (e.name === 'mimi') {   // 暗號是喊出來的，大家都聽得到。使用者 2026-11-27：秘密下達和暗號不要同時出現——先喊牌名，喊完停一拍，喊話框和暗號語音再一起出來
+      else {
+        if (hasT1) UI.drawLine(e.id, e.user, obj.seat, nm, col);
+        if (hasT2) UI.drawLine(e.id + ':2', e.user, obj.seat2, nm, col);
+      }
+      UI.cu[e.id] = { from: e.user, to: hasT1 ? obj.seat : null, to2: hasT2 ? obj.seat2 : null, name: nm, col: col };
+      if (e.name === 'mimi' && !e.alt) {   // 暗號是喊出來的，大家都聽得到。使用者 2026-11-27：秘密下達和暗號不要同時出現——先喊牌名，喊完停一拍，喊話框和暗號語音再一起出來
         await UI.voiceIdle(2000); await sleep(Math.round(250 * UI.pace()));
         UI.saySet(e.user, '「' + S.CODES[e.arg] + '！」'); UI.voice(e.user, [S.VOICE_KEY[S.CODES[e.arg]]]);
       }
@@ -90,6 +95,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     negate: async function (d) {
       var c = UI.playedMap[d.entry.id]; if (c) c.classList.add('x-void');
       var l = UI.lineMap[d.entry.id]; if (l) l.g.setAttribute('opacity', '.3');
+      var l2 = UI.lineMap[d.entry.id + ':2']; if (l2) l2.g.setAttribute('opacity', '.3');
       delete UI.cu[d.entry.id]; UI.renderFrames();
       UI.float(d.entry.user, '被識破', 'red');
       await UI.slow(0.6);   // 那張牌慢慢變灰、蓋上「無效」
@@ -97,10 +103,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
     },
     retarget: async function (d) {
       var e = d.entry;
-      if (e.target !== e.user) UI.drawLine(e.id, e.user, e.target, S.NAMES[e.name], '#c58bff');
+      var rNm = e.alt === 'kaowen' ? '拷問' : S.NAMES[e.name];
+      if (e.target !== e.user) UI.drawLine(e.id, e.user, e.target, rNm, '#c58bff');
       if (UI.cu[e.id]) { UI.cu[e.id].to = e.target !== e.user ? e.target : null; UI.cu[e.id].col = '#c58bff'; UI.renderFrames(); }
       UI.float(d.to, '離間：目標改成他', 'red');
-      await UI.keyFx('<span class="tl">離間</span>　' + S.label(e.card) + '的目標從 ' + N(d.from) + ' 改成 ' + N(d.to), 1.5);
+      await UI.keyFx('<span class="tl">離間</span>　' + (e.alt === 'kaowen' ? '【拷問】' : S.label(e.card)) + '的目標從 ' + N(d.from) + ' 改成 ' + N(d.to), 1.5);
     },
     // 連鎖結算：輪到哪一張就讓它發亮、其他變暗，一張一張來（使用者 2026-11-24：慢慢結算）
     resolving: async function (d) {
@@ -237,7 +244,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     flipIntel: async function (d) { UI.refreshTransit(); UI.float(d.by, '翻開情報', 'gold'); await UI.toast('<span class="tl">情報被翻開</span>　' + S.cardText(d.card), 1.4); },
     identity: async function (d) { UI.renderFrames(); await UI.toast('<span class="tl">翻開身分</span>　' + N(d.seat) + ' 是 <b>' + S.CAMP[d.identity] + '</b>' + (d.why ? '（' + d.why + '）' : ''), 1.8); },
     show: async function (d) { UI.addPlayedCards(d.cards, N(d.seat) + ' 展示'); await UI.d(0.8); },
-    gain: async function (d) { UI.feed(d.seat, UI.who(d.seat) + ' 拿到' + S.label(d.cards[0]) + (d.why ? '（' + esc(d.why) + '）' : ''), 'hand'); UI.renderAll(); await UI.slow(0.5); },
+    gain: async function (d) { UI.feed(d.seat, UI.who(d.seat) + ' 拿到' + d.cards.map(S.label).join('、') + (d.why ? '（' + esc(d.why) + '）' : ''), 'hand'); UI.renderAll(); await UI.slow(0.5); },
     give: async function (d) {
       UI.feedMove('give', d.from, d.to, d.cards, d.to === UI.me || d.from === UI.me);   // 只有自己給的、自己拿到的才看得到是哪張
       await UI.flyBacks(d.from, d.to, d.cards.length);
@@ -372,7 +379,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
     },
     over: async function (d, g) {
       if (!UI.tut && S.Main.endMusic) S.Main.endMusic(d.result.winners.indexOf(UI.me) >= 0 ? 'win' : 'lose');   // 停背景音樂、播結算音效（平手算失敗）
-      UI.pending = null; UI.handState = null; UI.tgt = UI.tgtIntel = null;
+      UI.pending = null; UI.handState = null; UI.tgt = UI.tgtIntel = UI.tgtWhy = null;
+      closeGridPick();
       UI.removeTransit(); UI.clearPlayed(); UI.clearPath(); UI.tags = {}; UI.says = {}; UI.buttons([]); UI.renderAll();
       UI.prompt(esc(d.result.text), true);
       await UI.d(0.8);
@@ -435,26 +443,46 @@ var FS = globalThis.FS || (globalThis.FS = {});
   };
 
   // ---------- 玩家操作 ----------
+  function closeGridPick() {
+    var box = $('gridpick');
+    if (box) { box.classList.add('hidden'); box.innerHTML = ''; box.classList.remove('single'); }
+    if (UI.hideTip) UI.hideTip();
+  }
   function done(v) {
     var p = UI.pending; if (!p) return;
-    UI.pending = null; UI.handState = null; UI.tgt = UI.tgtIntel = null;
+    UI.pending = null; UI.handState = null; UI.tgt = UI.tgtIntel = UI.tgtWhy = null;
+    closeGridPick();
     UI.buttons([]); UI.prompt(''); UI.renderHand(); UI.renderFrames();
     p.resolve(v);
   }
   function generic(name) { return name === 'shaohui' || name === 'poyi'; }
   // 這次響應要問玩家哪些牌。勾選「只在情報傳到自己時才詢問破譯」時，響應時機不再問破譯（情報傳到你面前時仍然可以用）
   UI.respFilter = function (req) {
-    var g = UI.game, trig = req.trig || {}, chain = trig.chain || [];
+    var g = UI.game, trig = req.trig || {}, top = req.top, chain = trig.chain || [];
     var me = g && g.players ? g.players[UI.me] : null;
+    var isKey = !!(req.key || (top && top.target2 === UI.me));
     var meNearDeath = !!(me && g.counts(me).black >= 2);
-    // 響應鏈上有對自己發動的【暗殺】時（官方規則 P3 後發先至），允許用【燒毀】反壓在暗殺上先燒自救
+    // 響應鏈上有對自己發動的【暗殺】時（官方規則 P3 後發先至），允許用【燒毀】／【險境還生】反壓在暗殺上先燒自救
     var anshaOnMe = chain.some(function (x) { return x && x.skill === 'ansha' && x.data && x.data.target === UI.me; });
+    var skillDanger = (trig.kind === 'skill' && trig.skill && (trig.skill.skill === 'xueran' || trig.skill.skill === 'chengren')) ||
+      chain.some(function (x) { return x && (x.skill === 'ansha' || x.skill === 'xueran'); });
+    var anyNearDeath = !!(g && g.players && g.players.some(function (q) {
+      return q.alive && g.counts(q).black >= 2 && q.intel.some(function (c) { return c.color === 'black' && !c.lock; });
+    }));
+    var topDrawBlack = !!(top && top.name === 'zengyuan' && g && g.players[top.user] &&
+      g.players[top.user].intel.some(function (c) { return c.color === 'black' && !c.lock; }));
+    var topDrawTrue = !!(top && (top.name === 'jimi' || top.name === 'zengyuan'));
     var showOpt = function (o) {
       // 暗殺：有人用牌、發動技能時，只在回合玩家已有兩張假情報（一擊致命）時才問，免得每張牌都跳詢問
       if (o.skill === 'ansha' && (trig.kind === 'use' || trig.kind === 'skill')) { var T0 = g.players[g.turn.seat]; return g.counts(T0).black >= 2; }
-      if (o.skill === 'xianjing' && anshaOnMe) return true;   // 貝雷帽被暗殺時可後發先至發動【險境還生】燒毀自救
-      if (o.when) return o.when.indexOf(trig.kind) >= 0 || (trig.kind === 'use' && req.key);   // 技能、拷問、機敏：只在它的時機問（有人對你用牌時也問）
-      if (o.name === 'poyi') return !UI.poyiMine && (req.key || trig.kind === 'arrive');   // 破譯：情報每傳到一個人面前都問
+      if (o.skill === 'xianjing') return anshaOnMe || skillDanger || (trig.kind === 'use' && (isKey || topDrawTrue)) || !!(o.when && o.when.indexOf(trig.kind) >= 0);
+      if (o.skill === 'juji') {
+        if (trig.kind === 'arrive') return false;   // 到達時另有 arrive 流程，免得每個過路座位都跳詢問
+        if (trig.kind === 'use') return isKey || topDrawTrue;
+        return !!(o.when && o.when.indexOf(trig.kind) >= 0);
+      }
+      if (o.when) return o.when.indexOf(trig.kind) >= 0 || (trig.kind === 'use' && isKey);   // 技能、拷問、機敏：只在它的時機問（有人對你用牌時也問）
+      if (o.name === 'poyi') return !UI.poyiMine && (isKey || trig.kind === 'arrive');   // 破譯：情報每傳到一個人面前都問
       return true;
     };
     var hasOther = req.options.some(function (o) { return o.name !== 'shaohui' && showOpt(o); });
@@ -464,7 +492,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
         if (hasOther) return true;   // 已因其他牌／技能開啟響應畫面時，手上的燒毀保持可點（依官方 P3 任意響應點可用）
         var canBurnMe = Array.isArray(o.intels) && o.intels.some(function (it) { return it.seat === UI.me; });
         if (anshaOnMe && canBurnMe) return true;   // 被暗殺時可後發先至燒毀自救
-        if (meNearDeath && canBurnMe && (trig.kind === 'announce' || trig.kind === 'received' || req.key)) return true;   // 自己 2 假瀕死時於他人回合關鍵時機必問
+        if (topDrawBlack && Array.isArray(o.intels) && o.intels.some(function (it) { return it.seat === top.user; })) return true;   // 壓制對手的增援
+        if (meNearDeath && canBurnMe && (trig.kind === 'announce' || trig.kind === 'received' || trig.kind === 'skill' || isKey)) return true;   // 自己 2 假瀕死時關鍵時機必問
+        if (anyNearDeath && (skillDanger || trig.kind === 'accept' || trig.kind === 'return' || trig.kind === 'announce' || trig.kind === 'received')) return true;   // 救 2 假隊友或反壓血染／成仁／暗殺
         return false;
       }
       return showOpt(o);
@@ -473,6 +503,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
   UI.onPoyiMine = function () {
     var p = UI.pending;
     if (!p || p.req.type !== 'respond') return;
+    closeGridPick();
+    UI.tgt = UI.tgtIntel = UI.tgtWhy = null;
     p.req.shown = UI.respFilter(p.req);
     if (!p.req.shown.length) done({ type: 'pass' }); else UI.flow.respond(p.req);
   };
@@ -481,7 +513,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (req.type === 'respond') {
       // 燒毀、破譯幾乎每個時機都能用：預設只在情報接收／傳回、或有人對你用牌時才問
       var trig = req.trig, top = req.top;
-      var key = trig.kind === 'accept' || trig.kind === 'return' || (top && (top.target === UI.me || (top.intel && top.intel.seat === UI.me)));
+      var key = trig.kind === 'accept' || trig.kind === 'return' || (top && (top.target === UI.me || top.target2 === UI.me || (top.intel && top.intel.seat === UI.me)));
       req.key = key;
       req.shown = UI.respFilter(req);
       if (!req.shown.length) return Promise.resolve({ type: 'pass' });
@@ -491,30 +523,40 @@ var FS = globalThis.FS || (globalThis.FS = {});
       UI.flow[req.type](req);
     });
   };
-  function setHand(enabled, click, sel) { UI.handState = { enabled: enabled, click: click, sel: sel || [] }; UI.renderHand(); }
-  function cancelBtn(fn) { return { label: '取消', cls: 'brown', fn: function () { UI.tgt = UI.tgtIntel = null; fn(); } }; }
+  function setHand(enabled, click, sel, allowIntel) { UI.handState = { enabled: enabled, click: click, sel: sel || [], allowIntel: !!allowIntel }; UI.renderHand(); }
+  function cancelBtn(fn) { return { label: '取消', cls: 'brown', fn: function () { closeGridPick(); UI.tgt = UI.tgtIntel = UI.tgtWhy = null; UI.renderFrames(); fn(); } }; }
   // 選一張情報：先點玩家（亮起的人有可以選的情報；其他人框上寫原因），再在中間方格選他的情報
   // （使用者 2026-11-26：燒毀時先選擇目標再選擇情報）。entries＝[{ seat, card }]；回傳選中的那筆，取消回傳 null
   function pickIntelBySeat(title, entries, o) {
     o = o || {};
+    var myP = UI.pending;
     return new Promise(function (resolve) {
       var g = UI.game, by = {};
       entries.forEach(function (x) { (by[x.seat] = by[x.seat] || []).push(x); });
       var seats = Object.keys(by).map(Number);
       function seatStep() {
+        if (UI.pending !== myP) return;
+        closeGridPick();
         UI.tgtWhy = {};
-        g.players.forEach(function (q) { if (q.alive && !by[q.seat]) UI.tgtWhy[q.seat] = o.why ? o.why(q) : '沒有可選的情報'; });
+        g.players.forEach(function (q) {
+          if (q.alive && !by[q.seat]) {
+            var w = o.why ? o.why(q) : '沒有可選的情報';
+            if (w) UI.tgtWhy[q.seat] = w;
+          }
+        });
         UI.prompt(title + '：先點一名玩家（亮起的人有可以選的情報），再選他的情報', true);
-        UI.tgt = { seats: seats, cb: function (s) { UI.tgtWhy = null; UI.renderFrames(); cardStep(s); } };
+        UI.tgt = { seats: seats, cb: function (s) { if (UI.pending !== myP) return; UI.tgtWhy = null; UI.renderFrames(); cardStep(s); } };
         UI.renderFrames();
-        UI.buttons(o.cancel === false ? [] : [cancelBtn(function () { UI.tgtWhy = null; UI.renderFrames(); resolve(null); })]);
+        UI.buttons(o.cancel === false ? [] : [cancelBtn(function () { if (UI.pending !== myP) return; resolve(null); })]);
       }
       function cardStep(s) {
+        if (UI.pending !== myP) return;
         var who = s === UI.me ? '你' : N(s);
         var items = by[s].map(function (x) { return { card: x.card, cap: who + '（' + (s + 1) + ' 號）' }; });
         UI.prompt(title + '：選 ' + who + ' 的一張情報', true); UI.buttons([]);
         var btns = (useSeat ? [{ label: '換一個玩家', value: -2 }] : []).concat(o.cancel === false ? [] : [{ label: '取消', value: -1 }]);
         UI.gridPick(title + '：' + esc(who) + ' 的情報', items, btns, o.note || '').then(function (v) {
+          if (UI.pending !== myP) return;
           if (v === -2) return seatStep();
           var hit = null; by[s].forEach(function (x) { if (x.card.id === v) hit = x; });
           resolve(hit);
@@ -528,40 +570,48 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function burnWhy(q) { return q.intel.some(function (c) { return c.color === 'black'; }) ? '假情報有加密，不能燒' : '沒有假情報'; }
   // 依這張牌需要的對象，讓玩家選
   function pickFor(u, card, ok, cancel) {
+    closeGridPick();
     UI.tgtWhy = null;
+    var myP = UI.pending;
+    var safeOk = function (res) { if (UI.pending === myP) ok(res); };
+    var safeCancel = function () { if (UI.pending === myP) cancel(); };
     var top = UI.pending && UI.pending.req && UI.pending.req.top;
     if (u.need === 'player' && u.name === 'lijian' && top && !u.alt) {   // 離間：選新目標，不能選的人在框上寫原因
       var g0 = UI.game; UI.tgtWhy = {};
       g0.players.forEach(function (x) { var w = g0.lijianWhy(top, x); if (w && x.alive) UI.tgtWhy[x.seat] = w; });
-      UI.prompt('<b class="skn">【離間】</b>把 ' + (top.user === UI.me ? '你' : N(top.user)) + ' 的' + S.label(top.card) + '改指定給別人：點選新目標（目前目標是 ' + (top.target === UI.me ? '你' : N(top.target)) + '）。<br><span class="sub">亮起的玩家可以選；不能選的人，框上寫了原因。</span>', true);
-      UI.tgt = { seats: u.targets, cb: function (s) { UI.tgtWhy = null; ok({ target: s }); } }; UI.renderFrames();
-      UI.buttons([cancelBtn(function () { UI.tgtWhy = null; cancel(); })]);
+      var topLbl = top.alt === 'kaowen' ? '【拷問】' : S.label(top.card);
+      UI.prompt('<b class="skn">【離間】</b>把 ' + (top.user === UI.me ? '你' : N(top.user)) + ' 的' + topLbl + '改指定給別人：點選新目標（目前目標是 ' + (top.target === UI.me ? '你' : N(top.target)) + '）。<br><span class="sub">亮起的玩家可以選；不能選的人，框上寫了原因。</span>', true);
+      UI.tgt = { seats: u.targets, cb: function (s) { UI.tgtWhy = null; safeOk({ target: s }); } }; UI.renderFrames();
+      UI.buttons([cancelBtn(safeCancel)]);
       return;
     }
     if (u.need === 'player') {
       UI.prompt(u.alt === 'kaowen' ? '用' + S.label(card) + '發動<b class="skn">【拷問】</b>：點選一名玩家（他要選：棄兩張手牌／燒毀自己一張真情報／讓你檢視身分）' : '使用' + S.label(card) + (u.alt === 'jimin' ? '（機敏）' : '') + '：點選一名玩家當目標', true);
       UI.tgt = { seats: u.targets, cb: function (s) {
-        if (!u.extra) return ok({ target: s });
+        if (UI.pending !== myP) return;
+        if (!u.extra) return safeOk({ target: s });
         UI.prompt('<b class="skn">【核燃機體】</b>可以再指定一名玩家（第二個目標），或只指定 ' + N(s), true);   // 危險情報第二個目標
-        UI.tgt = { seats: u.targets.filter(function (x) { return x !== s; }), cb: function (s2) { ok({ target: s, target2: s2 }); } }; UI.renderFrames();
-        UI.buttons([{ label: '只指定 ' + N(s), cls: 'blue', fn: function () { UI.tgt = null; ok({ target: s }); } }, cancelBtn(cancel)]);
+        UI.tgt = { seats: u.targets.filter(function (x) { return x !== s; }), cb: function (s2) { safeOk({ target: s, target2: s2 }); } }; UI.renderFrames();
+        UI.buttons([{ label: '只指定 ' + N(s), cls: 'blue', fn: function () { UI.tgt = null; safeOk({ target: s }); } }, cancelBtn(safeCancel)]);
       } }; UI.renderFrames();
-      UI.buttons([cancelBtn(cancel)]);
+      UI.buttons([cancelBtn(safeCancel)]);
     } else if (u.need === 'intel') {   // 燒毀：先點玩家，再選他的一張假情報
       var g = UI.game, entries = [];
       u.intels.forEach(function (x) { g.players[x.seat].intel.forEach(function (c) { if (c.id === x.cardId) entries.push({ seat: x.seat, card: c }); }); });
       pickIntelBySeat('使用' + S.label(card), entries, { always: true, why: burnWhy, note: '只列出這個人可以燒的假情報。有加密標記的不能燒。' }).then(function (hit) {
-        if (hit) ok({ intel: { seat: hit.seat, cardId: hit.card.id } }); else cancel();
+        if (UI.pending !== myP) return;
+        if (hit) safeOk({ intel: { seat: hit.seat, cardId: hit.card.id } }); else safeCancel();
       });
     } else if (u.need === 'code') {
       UI.modal('<h2>秘密下達：選一個暗號</h2><div class="row">' + fullImg(card) + '<div><p>對 <b>' + N(u.target) + '</b> 宣言暗號。他必須傳出對應顏色的情報；沒有的話，你可以檢視他的手牌。</p></div></div>',
         S.CODES.map(function (w, i) { return { label: w + '＝' + ({ red: '紅色情報', blue: '藍色情報', black: '假情報' })[card.v[i]], cls: card.v[i] === 'red' ? 'primary' : (card.v[i] === 'blue' ? 'blue' : ''), value: i }; }).concat([{ label: '取消', value: -1 }]))
-        .then(function (v) { if (v >= 0) ok({ arg: v }); else cancel(); });
-    } else ok({});
+        .then(function (v) { if (UI.pending !== myP) return; if (v >= 0) safeOk({ arg: v }); else safeCancel(); });
+    } else safeOk({});
   }
   // 選傳遞方式、方向、對象
   function sendFlow(it, card, ok, cancel) {
     var g = UI.game;
+    UI.tgt = UI.tgtIntel = UI.tgtWhy = null;
     function step2(mode) {
       if (mode === 'zhi') {
         UI.prompt('直達（面朝下）：點選要傳給誰。他拒收的話會回到你手上', true);
@@ -589,10 +639,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var o = req.options, g = UI.game, me = g.players[UI.me];
       function usable(c) { return !!findBy(o.uses, c.id); }
       function home() {
-        UI.tgt = UI.tgtIntel = null; UI.renderFrames();
-        UI.prompt(UI.tut && !UI.tut.L.free ? '<b>出牌階段</b>：照上方教學說明框的指示操作' : o.canSend ? '<b>出牌階段</b>：可以點手牌使用功能牌。準備好了就按「進入情報傳遞」<span style="color:#aab">（這回合必須傳出一張情報）</span>'
+        closeGridPick();
+        UI.tgt = UI.tgtIntel = UI.tgtWhy = null; UI.renderFrames();
+        UI.prompt(UI.tut && !UI.tut.L.free ? '<b>出牌階段</b>：照上方教學說明框的指示操作' : o.canSend ? '<b>出牌階段</b>：可以點手牌使用功能牌。準備好了就按「進入情報傳遞」<span style="color:#aab">（' + (o.canEnd ? '可額外再傳一次情報，或直接結束回合' : '這回合必須傳出一張情報') + '）</span>'
           : '<b>出牌階段</b>：沒有牌可以當情報傳出，可以使用功能牌或按「結束回合」', true);
-        setHand(usable, select);
+        setHand(usable, select, [], true);
         var b = [];
         (o.skills || []).forEach(function (s) { b.push({ label: '技能：' + s.name, cls: 'gold', fn: function () { done({ type: 'skill', sk: s.sk }); } }); });
         if (o.canSend) b.push({ label: '進入情報傳遞', cls: 'blue', fn: function () { done({ type: 'send' }); } });
@@ -601,12 +652,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
       }
       function select(c) {
         var us = o.uses.filter(function (x) { return x.cardId === c.id; });
-        UI.tgt = UI.tgtIntel = null; UI.renderFrames();
-        setHand(usable, function (x) { if (x.id === c.id) home(); else select(x); }, [c.id]);
+        closeGridPick();
+        UI.tgt = UI.tgtIntel = UI.tgtWhy = null; UI.renderFrames();
+        setHand(usable, function (x) { if (x.id === c.id) home(); else select(x); }, [c.id], true);
         UI.buttons(us.map(function (u) {
-          return { label: u.alt === 'kaowen' ? '當拷問使用' : '使用' + S.NAMES[u.name] + (u.src === 'intel' ? '（就計）' : ''), cls: u.alt ? 'gold' : 'blue', fn: function () { pickFor(u, c, function (r) { r.type = 'use'; r.cardId = c.id; if (u.alt) r.alt = u.alt; done(r); }, function () { select(c); }); } };
+          return { label: u.alt === 'kaowen' ? '當拷問使用' : '使用' + S.NAMES[u.name] + (u.src === 'intel' ? '（就計）' : ''), cls: u.alt ? 'gold' : 'blue', fn: function () { pickFor(u, c, function (r) { r.type = 'use'; r.cardId = c.id; if (u.alt) r.alt = u.alt; if (u.src) r.src = u.src; if (u.asName) r.asName = u.asName; done(r); }, function () { select(c); }); } };
         }).concat([cancelBtn(home)]));
-        UI.prompt(S.label(c) + '：' + esc(S.DESC[c.name].split('\n')[0]), true);
+        UI.prompt(us.length === 1 && us[0].alt === 'kaowen'
+          ? '<b class="skn">【拷問】</b>指定一名玩家：他要選擇捨棄兩張手牌、燒毀自己一張真情報，或讓你檢視他的身分'
+          : S.label(c) + '：' + esc(S.DESC[us[0].name].split('\n')[0]), true);
       }
       home();
     },
@@ -614,14 +668,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var o = req.options, cs = req.constraint;
       function en(c) { return !!findBy(o, c.id); }
       function home() {
-        UI.tgt = null; UI.renderFrames();
+        closeGridPick();
+        UI.tgt = UI.tgtIntel = UI.tgtWhy = null; UI.renderFrames();
         if (req.forceCard && o.length === 1) UI.prompt('<b>情報傳遞</b>：' + N(req.forceCard.by) + ' 用【緊急下達】指定你傳出這張：' + S.cardText(UI.game.findHand(UI.game.players[UI.me], o[0].cardId)), true);
         else UI.prompt('<b>情報傳遞</b>：選一張手牌當情報傳出' + (cs ? '（暗號要求：必須是' + colorWord(cs.color) + '）' : '<span style="color:#aab">（沒有人下暗號，可以任意選）</span>'), true);
         setHand(en, select);
         UI.buttons([]);
       }
       function select(c) {
-        UI.tgt = null; UI.renderFrames();
+        closeGridPick();
+        UI.tgt = UI.tgtIntel = UI.tgtWhy = null; UI.renderFrames();
         setHand(en, function (x) { if (x.id === c.id) home(); else select(x); }, [c.id]);
         UI.prompt(S.label(c) + '　情報：' + colorWord(c.color) + '・' + modeNote(c), true);
         UI.buttons([{ label: '當情報傳出', cls: 'blue', fn: function () { sendFlow(findBy(o, c.id), c, function (r) { done(r); }, function () { select(c); }); } }, cancelBtn(home)]);
@@ -631,15 +687,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
     arrive: function (req) {
       var g = UI.game, t = g.transit, mode = S.MODE_TEXT[t.mode];
       function home() {
-        UI.tgt = null; UI.renderFrames();
+        closeGridPick();
+        UI.tgt = UI.tgtIntel = UI.tgtWhy = null; UI.renderFrames();
         var what = t.faceUp ? '面朝上的 ' + S.cardText(t.card) : (t.seen.has(UI.me) ? '你知道是 ' + S.cardText(t.card) : (t.known[UI.me] ? '面朝下，你知道是' + colorWord(t.known[UI.me]) : '面朝下，內容不明'));
         var msg;
         if (req.returned) msg = '情報傳回你手上（' + what + '）：傳出者必須接收';
         else if (req.forced) msg = '你必須接收這份情報（' + what + '）' + (g.turn.locked.has(UI.me) ? '：你被鎖定了' : '：你被指定接收');
         else msg = N(t.sender) + ' 的' + mode + '傳到你面前（' + what + '）：要接收嗎？';
-        if (req.uses.length) msg += '<br><span style="font-size:.8em;color:#cfe">可以用：' + req.uses.map(function (u) { return u.skill ? '技能【' + u.name + '】' : S.NAMES[u.name]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join('、') + '</span>';
+        if (req.uses.length) msg += '<br><span style="font-size:.8em;color:#cfe">可以用：' + req.uses.map(function (u) { return u.skill ? '技能【' + u.name + '】' : S.NAMES[u.name] + (u.src === 'intel' ? '（就計）' : ''); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join('、') + '</span>';
         UI.prompt(msg, true);
-        setHand(function (c) { return !!findBy(req.uses, c.id); }, select);
+        setHand(function (c) { return !!findBy(req.uses, c.id); }, select, [], true);
         var b = [req.canReject ? { label: '接收', cls: 'green', fn: function () { done({ type: 'accept' }); } } : { label: '強制接收', cls: '', fn: function () { done({ type: 'accept' }); } }];
         req.uses.forEach(function (x) { if (x.skill) b.push({ label: '技能：' + x.name, cls: 'gold', fn: function () { done({ type: 'skill', sk: x.skill }); } }); });
         if (req.canReject) b.push({ label: '拒收', cls: 'primary', fn: function () { done({ type: 'reject' }); } });
@@ -647,27 +704,34 @@ var FS = globalThis.FS || (globalThis.FS = {});
       }
       function select(c) {
         var u = findBy(req.uses, c.id);
-        setHand(function (x) { return !!findBy(req.uses, x.id); }, function (x) { if (x.id === c.id) home(); else select(x); }, [c.id]);
-        UI.buttons([{ label: '使用' + S.NAMES[c.name], cls: 'blue', fn: function () { pickFor(u, c, function (r) { r.type = 'use'; r.cardId = c.id; done(r); }, function () { select(c); }); } }, cancelBtn(home)]);
-        UI.prompt(S.label(c) + '：' + esc(S.DESC[c.name].split('\n')[0]), true);
+        closeGridPick();
+        UI.tgt = UI.tgtIntel = UI.tgtWhy = null; UI.renderFrames();
+        setHand(function (x) { return !!findBy(req.uses, x.id); }, function (x) { if (x.id === c.id) home(); else select(x); }, [c.id], true);
+        UI.buttons([{ label: '使用' + S.NAMES[u.name] + (u.src === 'intel' ? '（就計）' : ''), cls: 'blue', fn: function () { pickFor(u, c, function (r) { r.type = 'use'; r.cardId = c.id; if (u.src) r.src = u.src; if (u.asName) r.asName = u.asName; done(r); }, function () { select(c); }); } }, cancelBtn(home)]);
+        UI.prompt(S.label(c) + (u.src === 'intel' ? '（就計）' : '') + '：' + esc(S.DESC[u.name].split('\n')[0]), true);
       }
       home();
     },
     respond: function (req) {
       var g = UI.game, trig = req.trig, top = req.top, opts = req.shown;
       var lastCh = trig.chain && trig.chain.length ? trig.chain[trig.chain.length - 1] : null;
+      var topLbl = top ? (top.alt === 'kaowen' ? '【拷問】' : S.label(top.card)) : '';
+      var trigSkName = trig.skill && S.SkillInfo && S.SkillInfo[trig.skill.skill] ? S.SkillInfo[trig.skill.skill].name : '技能';
       var what = (lastCh && lastCh.skill)
         ? esc(N(lastCh.user) + ' 發動【' + (S.SkillInfo && S.SkillInfo[lastCh.skill] ? S.SkillInfo[lastCh.skill].name : lastCh.skill) + '】' + ((lastCh.data && lastCh.data.text) || ''))
         : top ? esc(g.useText(top)) : trig.kind === 'announce' ? N(trig.actor) + ' 宣言傳出情報' : trig.kind === 'accept' ? N(trig.actor) + ' 要接收情報'
         : trig.kind === 'arrive' ? '情報傳到 ' + N(trig.actor) + ' 面前' : trig.kind === 'received' ? N(trig.actor) + ' 成功接收了' + (trig.card && trig.card.color === 'black' ? '假情報' : '情報')
-        : trig.kind === 'skill' ? N(trig.actor) + ' 發動了技能' : '情報傳回傳出者 ' + N(trig.actor);
+        : trig.kind === 'skill' ? N(trig.actor) + ' 發動【' + esc(trigSkName) + '】' : '情報傳回傳出者 ' + N(trig.actor);
       function optName(u) { return u.skill ? '技能【' + u.name + '】' : u.alt === 'jinji' ? '緊急下達（用' + S.NAMES[u.name] + '）' : S.NAMES[u.name] + (u.alt === 'kaowen' ? '（當拷問）' : u.alt === 'jimin' ? '（機敏）' : u.src === 'intel' ? '（就計）' : ''); }
+      var skOverCard = lastCh && lastCh.skill && top && opts.some(function (u) { return (u.name === 'shipo' || u.name === 'lijian') && !u.alt; })
+        ? '<br><span class="sub">技能不能被識破／離間；【識破】／【離間】將作用於先前的 ' + esc(N(top.user)) + ' 的' + topLbl + '</span>' : '';
       var ljHint = top && opts.some(function (u) { return u.name === 'lijian' && !u.alt; })
-        ? '<br><span class="lj-hint">可以用【離間】把這張' + S.label(top.card) + '的目標從 ' + (top.target === UI.me ? '你' : esc(N(top.target))) + ' 改成別人（被指定的人承受效果）</span>' : '';
+        ? '<br><span class="lj-hint">可以用【離間】把這張' + topLbl + '的目標從 ' + (top.target === UI.me ? '你' : esc(N(top.target))) + ' 改成別人（被指定的人承受效果）</span>' : '';
       function home() {
-        UI.tgt = UI.tgtIntel = null; UI.tgtWhy = null; UI.renderFrames();
-        UI.prompt(what + '。要響應嗎？' + ljHint + '<br><span style="font-size:.8em;color:#cfe">可以用：' + opts.map(optName).filter(function (x, i, a) { return a.indexOf(x) === i; }).join('、') + '</span>', true);
-        setHand(function (c) { return !!findBy(opts, c.id); }, select);
+        closeGridPick();
+        UI.tgt = UI.tgtIntel = UI.tgtWhy = null; UI.renderFrames();
+        UI.prompt(what + '。要響應嗎？' + skOverCard + ljHint + '<br><span style="font-size:.8em;color:#cfe">可以用：' + opts.map(optName).filter(function (x, i, a) { return a.indexOf(x) === i; }).join('、') + '</span>', true);
+        setHand(function (c) { return !!findBy(opts, c.id); }, select, [], true);
         var b = [];
         opts.forEach(function (x) { if (x.skill) b.push({ label: '響應：' + x.name, cls: 'gold', fn: function () { done({ type: 'skill', sk: x.skill }); } }); });
         b.push({ label: '不響應', cls: 'primary', fn: function () { done({ type: 'pass' }); } });
@@ -675,12 +739,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
       }
       function select(c) {
         var us = opts.filter(function (x) { return x.cardId === c.id; });
-        setHand(function (x) { return !!findBy(opts, x.id); }, function (x) { if (x.id === c.id) home(); else select(x); }, [c.id]);
+        closeGridPick();
+        UI.tgt = UI.tgtIntel = UI.tgtWhy = null; UI.renderFrames();
+        setHand(function (x) { return !!findBy(opts, x.id); }, function (x) { if (x.id === c.id) home(); else select(x); }, [c.id], true);
         UI.buttons(us.map(function (u) {
-          return { label: '響應：' + (u.alt === 'kaowen' ? '拷問' : u.alt === 'jinji' ? '緊急下達' : S.NAMES[u.name] + (u.alt === 'jimin' ? '（機敏）' : u.src === 'intel' ? '（就計）' : '')), cls: 'purple', fn: function () { pickFor(u, c, function (r) { r.type = 'use'; r.cardId = c.id; if (u.alt) r.alt = u.alt; done(r); }, function () { select(c); }); } };
+          return { label: '響應：' + (u.alt === 'kaowen' ? '拷問' : u.alt === 'jinji' ? '緊急下達' : S.NAMES[u.name] + (u.alt === 'jimin' ? '（機敏）' : u.src === 'intel' ? '（就計）' : '')), cls: 'purple', fn: function () { pickFor(u, c, function (r) { r.type = 'use'; r.cardId = c.id; if (u.alt) r.alt = u.alt; if (u.src) r.src = u.src; if (u.asName) r.asName = u.asName; done(r); }, function () { select(c); }); } };
         }).concat([cancelBtn(home)]));
         UI.prompt(us.some(function (x) { return x.alt === 'jinji'; }) ? '<b class="skn">【緊急下達】</b>檢視 ' + N(trig.actor) + ' 的手牌，選一張，他必須把它當情報傳出'
-          : us[0].name === 'lijian' && !us[0].alt && top ? S.label(c) + '：把 ' + (top.user === UI.me ? '你' : esc(N(top.user))) + ' 的' + S.label(top.card) + '改指定給別人（不能改回使用者本人）。按「響應：離間」再點新目標。'
+          : us.length === 1 && us[0].alt === 'kaowen' ? '<b class="skn">【拷問】</b>指定一名玩家：他要選擇捨棄兩張手牌、燒毀自己一張真情報，或讓你檢視他的身分'
+          : us[0].name === 'lijian' && !us[0].alt && top ? S.label(c) + '：把 ' + (top.user === UI.me ? '你' : esc(N(top.user))) + ' 的' + topLbl + '改指定給別人（不能改回使用者本人）。按「響應：離間」再點新目標。'
           : S.label(c) + '：' + esc(S.DESC[us[0].name].split('\n')[0]), true);
       }
       home();
@@ -730,7 +797,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
       });
     },
     opt: function (req) {
-      UI.tgt = UI.tgtIntel = null; UI.renderFrames();
+      closeGridPick();
+      UI.tgt = UI.tgtIntel = UI.tgtWhy = null; UI.renderFrames();
       if (req.cards) {
         UI.prompt(esc(req.text).replace(/【([^】]+)】/, '<b class="skn">【$1】</b>'), true); UI.buttons([]);
         UI.gridPick(esc(req.text).replace(/【([^】]+)】/, '<b class="skn">【$1】</b>'), req.cards.map(function (c, i) { return { card: c, pick: false, size: 'big', cap: i === 0 ? '現在的情報' : '牌庫頂' }; }),
@@ -742,6 +810,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
       UI.buttons(req.options.map(function (o) { return { label: o.label, cls: o.cls || '', fn: function () { done(o.value); } }; }));
     },
     seat: function (req) {
+      closeGridPick();
+      UI.tgtWhy = null;
       UI.prompt(esc(req.text).replace(/【([^】]+)】/, '<b class="skn">【$1】</b>') + '<br><span style="font-size:.8em;color:#cfe">點選玩家框</span>', true);
       if (req.card) { UI.clearPlayed(); UI.addPlayedCards([req.card], '這張牌'); }
       UI.tgt = { seats: req.seats, cb: function (s) { done(s); } }; UI.renderFrames();
@@ -755,13 +825,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
       if (req.src === 'hand') {
         var sel = [];
         var show = function () {
-          UI.prompt(txt + '（已選 ' + sel.length + '／' + (req.max > req.min ? req.min + '～' + req.max : req.min) + ' 張）', true);
+          var remBlack = req.keepBlack ? req.cards.filter(function (c) { return c.color === 'black' && sel.indexOf(c.id) < 0; }).length : 1;
+          var badBlack = !!req.keepBlack && sel.length >= req.min && remBlack < 1;
+          UI.prompt(txt + '（已選 ' + sel.length + '／' + (req.max > req.min ? req.min + '～' + req.max : req.min) + ' 張' + (badBlack ? '・<span style="color:#ff9b9b">須保留至少一張假情報</span>' : '') + '）', true);
           setHand(function (c) { return req.cards.some(function (x) { return x.id === c.id; }); }, function (c) {
             var i = sel.indexOf(c.id);
             if (i >= 0) sel.splice(i, 1); else { if (sel.length >= req.max) sel.shift(); sel.push(c.id); }
             show();
           }, sel.slice());
-          var b = [{ label: '確定', cls: 'primary', disabled: sel.length < req.min || sel.length > req.max, fn: function () { done(sel.slice()); } }];
+          var b = [{ label: '確定', cls: 'primary', disabled: sel.length < req.min || sel.length > req.max || (req.keepBlack && remBlack < 1), fn: function () { done(sel.slice()); } }];
           if (req.cancel) b.push(cancelBtn(function () { done(null); }));
           UI.buttons(b);
         };
@@ -787,8 +859,19 @@ var FS = globalThis.FS || (globalThis.FS = {});
     },
     pickIntel: function (req) {
       var txt = esc(req.text).replace(/【([^】]+)】/, '<b class="skn">【$1】</b>');
+      var isBurnSk = req.sk === 'juji' || req.sk === 'jizhongji' || req.sk === 'xianjing' || req.sk === 'kaowen' || req.sk === 'diaoling' || req.sk === 'ansha';
+      var othersOnly = req.sk === 'juji' || (req.sk === 'xianjing' && req.step === 'other');
+      var note = isBurnSk ? '只列出可以燒毀的情報。有加密標記的情報不能燒毀，不在這裡。' : '只列出可以選擇的情報。';
       // 技能選情報（燒毀、搶情報等）也一樣：先點玩家，再選他的情報
-      pickIntelBySeat(txt, req.items.map(function (it) { return { seat: it.seat, card: it.card }; }), { cancel: !!req.cancel, note: '只列出這個人可以選的情報。加密的情報不能燒毀，不在這裡。' }).then(function (hit) {
+      pickIntelBySeat(txt, req.items.map(function (it) { return { seat: it.seat, card: it.card }; }), {
+        cancel: !!req.cancel,
+        note: note,
+        why: function (q) {
+          if (othersOnly && q.seat === UI.me) return '';
+          if (isBurnSk && q.intel.some(function (c) { return c.lock; })) return '情報有加密，不能燒';
+          return '沒有可選的情報';
+        }
+      }).then(function (hit) {
         done(hit ? { seat: hit.seat, cardId: hit.card.id } : null);
       });
     },
@@ -856,7 +939,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   };
   UI.init = function (g, o) {
     UI.fitWatch();
-    UI.game = g; UI.me = o.humanSeat; UI.guess = {}; UI.coverSeen = false; UI.pending = null; UI.handState = null; UI.tgt = UI.tgtIntel = null;
+    UI.game = g; UI.me = o.humanSeat; UI.guess = {}; UI.coverSeen = false; UI.pending = null; UI.handState = null; UI.tgt = UI.tgtIntel = UI.tgtWhy = null;
     var cm = UI._cardMap = {};
     var regCards = function (arr) { if (arr) for (var ci = 0; ci < arr.length; ci++) if (arr[ci]) cm[arr[ci].id] = arr[ci]; };
     regCards(g.deck); regCards(g.discard); regCards(g.removed);

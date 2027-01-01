@@ -118,7 +118,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (o.name === 'suoding' && trig.kind === 'arrive' && t && t.card) {
       var X = trig.actor, c = AI.knownColor(g, me), px = AI.pAlly(g, me, X);
       if (AI.killRisk(g, me, g.players[X], 1) >= 0.08) return null;
-      if (o.targets.indexOf(X) >= 0 && AI.foe(g, me, X) && (c === 'black' || (c == null && g.counts(g.players[X]).black >= 2 && AI.foe(g, me, t.sender))))
+      if (o.targets.indexOf(X) >= 0 && AI.foe(g, me, X) && (c === 'black' || (c == null && g.counts(g.players[X]).black >= 2 && (me.identity === 'te' ? t.sender !== X : AI.pAlly(g, me, t.sender) > 0.5))))
         return { val: c === 'black' ? 20 : 6, ret: { type: 'use', cardId: o.cardId, alt: 'jimin', target: X } };
     }
     if (o.name === 'weixian' && trig.kind === 'announce') {
@@ -134,15 +134,6 @@ var FS = globalThis.FS || (globalThis.FS = {});
     for (var i = 0; i < sks.length; i++) { var d = SK[sks[i].skill]; if (d.ai && d.ai.arrive && d.ai.arrive(g, me, req)) return { type: 'skill', sk: sks[i].skill }; }
     return baseArrive(g, me, Object.assign({}, req, { uses: req.uses.filter(function (u) { return !u.skill; }) }));
   };
-  // 拷問：被拷問的人怎麼選
-  def('kaowen', { ai: { choose: function (g, me, req) {
-    var has = function (v) { return req.options.some(function (o) { return o.value === v; }); };
-    if (AI.pAlly(g, me, req.from) > 0.6 && has('view')) return 'view';
-    if (has('burn') && me.intel.some(function (c) { return !c.lock && c.color === enCol(me); })) return 'burn';
-    if (has('discard') && me.hand.length >= 4) return 'discard';
-    if (has('view')) return 'view';
-    return req.options[0].value;
-  }, burn: function (g, me, req) { var b = req.items.filter(function (it) { return it.card.color === enCol(me); })[0] || req.items[0]; return { seat: b.seat, cardId: b.card.id }; } } });
   // ---------- M3 預備：特工機密任務的判定（使用者 2026-11-23：新增角色時也要開始規劃隱藏任務）----------
   // 還沒有發特工身分，這裡先把每個角色的任務判定寫好、測好（work/test_missions.js）。規劃見開發規格第 15 節。
   // when：'state'＝情報變動後隨時檢查；'death'＝有人死亡結算時（ev.d＝那筆死亡紀錄）；'otherWin'＝他人宣勝的瞬間。
@@ -358,8 +349,19 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (!g.pool.te) return 0;
     var tot = 0; Object.keys(g.pool).forEach(function (k) { tot += g.pool[k]; });
     var en = g.camps.filter(function (k) { return k !== me.identity && k !== 'te'; })[0];
-    var p = me.identity === 'te' ? (g.pool.te - 1) / Math.max(1, tot - 1)
-      : (1 - AI.pAlly(g, me, q.seat)) * g.pool.te / (g.pool.te + (g.pool[en] || 0));
+    var knownCnt = { qian: 0, jun: 0, te: 0 };
+    knownCnt[me.identity] = (knownCnt[me.identity] || 0) + 1;
+    var knownTot = 1;
+    g.players.forEach(function (p) {
+      if (p === me) return;
+      var k = R.known(g, me, p.seat);
+      if (k) { knownCnt[k] = (knownCnt[k] || 0) + 1; knownTot++; }
+    });
+    var remTe = Math.max(0, (g.pool.te || 0) - knownCnt.te);
+    if (remTe <= 0) return 0;
+    var remEn = en ? Math.max(0, (g.pool[en] || 0) - (knownCnt[en] || 0)) : 0;
+    var p = me.identity === 'te' ? remTe / Math.max(1, tot - knownTot)
+      : (1 - AI.pAlly(g, me, q.seat)) * remTe / Math.max(1, remTe + remEn);
     var memory = g.aiMem[me.seat], evidence = memory.xiaobaiEvidence && memory.xiaobaiEvidence[q.seat];
     if (!evidence || p <= 0 || p >= 1) return p;
     var odds = p / (1 - p) * Math.pow(2, evidence);
@@ -408,11 +410,13 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (kn) return kn === 'te' ? 1 : 0;
     if (!g.pool.te) return 0;
     if (me.identity === 'te') return R.pTe(g, me, q);
+    var tot = 0; Object.keys(g.pool).forEach(function (k) { tot += g.pool[k]; });
     var unk = 0, kte = 0;
     g.players.forEach(function (p) { if (p === me) return; var k = R.known(g, me, p.seat); if (!k) unk++; else if (k === 'te') kte++; });
     var rem = g.pool.te - kte;
     if (rem <= 0) return 0;
-    var p = R.PTE_W * Math.min(1, rem / Math.max(1, unk)) + (1 - R.PTE_W) * R.pTe(g, me, q);
+    var undealt = Math.max(0, tot - g.players.length);
+    var p = R.PTE_W * Math.min(1, rem / Math.max(1, unk + undealt)) + (1 - R.PTE_W) * R.pTe(g, me, q);
     var ev = g.aiMem[me.seat].teEv && g.aiMem[me.seat].teEv[q.seat];
     if (!ev || p >= 1) return p;
     var odds = p / (1 - p) * Math.pow(2, ev);

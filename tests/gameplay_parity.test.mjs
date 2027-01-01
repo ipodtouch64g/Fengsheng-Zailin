@@ -78,13 +78,16 @@ const MATRIX = [
   { name: '3P basic (markers off, roles off, normal AI, seed 101)', players: 3, markers: false, roles: false, agents: false, aiLevel: 'normal', seed: 101, mode: 'exact' },
   { name: '4P basic (markers on, roles off, hard AI, seed 202)', players: 4, markers: true, roles: false, agents: false, aiLevel: 'hard', seed: 202, mode: 'exact' },
   { name: '5P roles+agents (normal AI, seed 303)', players: 5, markers: true, roles: true, agents: true, aiLevel: 'normal', seed: 303, mode: 'exact' },
-  { name: '5P roles+agents (hard AI, seed 404)', players: 5, markers: true, roles: true, agents: true, aiLevel: 'hard', seed: 404, mode: 'exact' },
-  // Seeds 505/606 contain 七百 who now legally receives the P11 機敏 announce response prompt; outcome/logs/state stay bit-for-bit identical
-  { name: '6P roles+agents (normal AI, seed 505)', players: 6, markers: true, roles: true, agents: true, aiLevel: 'normal', seed: 505, mode: 'outcome_and_log' },
+  // Seed 404: P0-7 fix allows trig.actor to respond on received — 夜鶯 now legally uses 燒毀 immediately after receiving a black intel
+  { name: '5P roles+agents (hard AI, seed 404)', players: 5, markers: true, roles: true, agents: true, aiLevel: 'hard', seed: 404, mode: 'rulefix_deterministic', expectLog: '夜鶯 燒毀了 自己 的假情報' },
+  // Seed 505: r17 AI/rule fixes (P0-7/P1-16/P1-18) change mid-game AI deduction; verify strict completion & determinism
+  { name: '6P roles+agents (normal AI, seed 505)', players: 6, markers: true, roles: true, agents: true, aiLevel: 'normal', seed: 505, mode: 'rulefix_deterministic' },
+  // Seed 606 contains 七百 who legally receives P11 機敏 announce response prompt; outcome/logs/state stay bit-for-bit identical
   { name: '6P roles+agents (hard AI, seed 606)', players: 6, markers: true, roles: true, agents: true, aiLevel: 'hard', seed: 606, mode: 'outcome_and_log' },
   // Seed 707 contains 特工 福爾摩斯 who previously blind-guessed 軍情/潛伏 and self-destructed; now uses R.known to declare accurately
-  { name: '7P roles+agents (hard AI, seed 707)', players: 7, markers: true, roles: true, agents: true, aiLevel: 'hard', seed: 707, mode: 'rulefix_deterministic' },
-  { name: '8P roles+agents (hard AI, seed 808)', players: 8, markers: true, roles: true, agents: true, aiLevel: 'hard', seed: 808, mode: 'exact' }
+  { name: '7P roles+agents (hard AI, seed 707)', players: 7, markers: true, roles: true, agents: true, aiLevel: 'hard', seed: 707, mode: 'rulefix_deterministic', expectLog: '【真相】宣言正確' },
+  // Seed 808: P0-7 adds self-respond wait event; all 327 log lines, outcome, trace, and final state stay bit-for-bit identical
+  { name: '8P roles+agents (hard AI, seed 808)', players: 8, markers: true, roles: true, agents: true, aiLevel: 'hard', seed: 808, mode: 'outcome_and_log' }
 ];
 
 for (const cfg of MATRIX) {
@@ -96,7 +99,9 @@ for (const cfg of MATRIX) {
       ]);
       assert.ok(mod1.result && mod1.turnNo > 0, 'Match must complete cleanly under strict mode');
       assert.deepEqual(mod1, mod2, 'Fixed engine must remain 100% bit-for-bit deterministic');
-      assert.ok(mod1.logLines.some((l) => l.includes('【真相】宣言正確')), 'Fixed 福爾摩斯 AI must declare known camp accurately on seed 707');
+      if (cfg.expectLog) {
+        assert.ok(mod1.logLines.some((l) => l.includes(cfg.expectLog)), `Expected rulefix log "${cfg.expectLog}" on ${cfg.name}`);
+      }
       return;
     }
 

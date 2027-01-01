@@ -523,7 +523,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (!over) Object.keys(UI.cu).forEach(function (id) {
       var x = UI.cu[id];
       if (x.from === p.seat) { isFrom = true; cuCol = cuCol || x.col; cub.push('<span class="cub from" style="--cu:' + x.col + '">' + (mine ? '你出牌【' + x.name + '】' : '出牌') + '</span>'); }
-      if (x.to === p.seat) { isTo = true; cuCol = x.col; cub.push('<span class="cub to" style="--cu:' + x.col + '"><i>◎</i>' + (mine ? '你是目標【' + x.name + '】' : '目標') + '</span>'); }
+      if (x.to === p.seat || x.to2 === p.seat) { isTo = true; cuCol = x.col; cub.push('<span class="cub to" style="--cu:' + x.col + '"><i>◎</i>' + (mine ? '你是目標【' + x.name + '】' : '目標') + '</span>'); }
     });
     var cuHtml = cub.slice(-2).join('');
     if (cu.dataset.k !== cuHtml) { cu.dataset.k = cuHtml; cu.innerHTML = cuHtml; }   // 內容沒變就不重畫（免得出現動畫一直重播）
@@ -693,7 +693,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
       return;
     }
     if (h._handKey === 'DEAD') { h.innerHTML = ''; h._nodes = {}; h._idSig = ''; h._gapGen = -1; h._gapN = 0; }
-    var extra = st && g.useRoles && S.R.can(g, p, 'jiuji') ? p.intel.filter(function (c) { return c.color !== 'black' && !c.lock && st.enabled(c); }) : [];
+    var extra = st && st.allowIntel && g.useRoles && S.R.can(g, p, 'jiuji') ? p.intel.filter(function (c) { return c.color !== 'black' && !c.lock && st.enabled(c); }) : [];
     var cards = p.hand.concat(extra), parts = [], idList = [];
     for (var j = 0; j < cards.length; j++) {
       var cc = cards[j];
@@ -829,7 +829,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var c = UI.playedMap[e.id];
     if (c && c.classList.contains('secret')) { c.classList.remove('secret'); c.dataset.tip = 'c' + e.card.id; }
   };
-  function secretFor(e) { return (e.name === 'shitan' || e.name === 'mimi') && e.user !== UI.me; }
+  function secretFor(e) { return !e.alt && (e.name === 'shitan' || e.name === 'mimi') && e.user !== UI.me; }
   function seatPt(seat) {
     if (seat === UI.me) {
       var tb = UI.sRect($('table')), me = UI.sRect(UI.frames[UI.me]);
@@ -931,7 +931,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
       case 'diaobao': return t ? { seat: t.sender } : null;
       case 'poyi': return t && t.card ? { transit: true } : null;
     }
-    return e.target != null ? { seat: e.target } : null;
+    return e.target != null ? { seat: e.target, seat2: e.target2 != null ? e.target2 : null } : null;
   }
 
   // ---------- 傳遞中的情報 ----------

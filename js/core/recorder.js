@@ -134,11 +134,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
       }
       case 'main':
         if (!ans || ans.type === 'intel') return '進入情報傳遞（不再出功能牌）';
+        if (ans.type === 'end') return '結束回合';
         if (ans.type === 'skill') return '發動技能【' + skName(ans.sk) + '】';
         if (ans.type === 'use') {
           var c = cardById(ans.cardId);
           var nm = ans.alt ? skName(ans.alt) : ((c && S.NAMES[c.name]) || '功能牌');
-          var tStr = ans.target != null ? ' → ' + seatName(g, ans.target) : '';
+          var tStr = ans.target != null ? ' → ' + seatName(g, ans.target) : (ans.intel && ans.intel.cardId != null ? ' → ' + seatName(g, ans.intel.seat) + ' 的 ' + fmtCard(ans.intel.cardId) : '');
           var cIdx = ans.code != null ? ans.code : (c && c.name === 'mimi' ? ans.arg : null);
           var cStr = cIdx != null && S.CODES ? '「' + S.CODES[cIdx] + '」' : '';
           return '打出【' + nm + '】' + (c ? '(' + fmtCardShort(c) + ')' : '') + tStr + cStr;
@@ -152,7 +153,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
         if (ans.type === 'use') {
           var ac = cardById(ans.cardId);
           var anm = (ac && S.NAMES[ac.name]) || '功能牌';
-          return '打出【' + anm + '】' + (ans.target != null ? ' → ' + seatName(g, ans.target) : '');
+          var atStr = ans.target != null ? ' → ' + seatName(g, ans.target) : (ans.intel && ans.intel.cardId != null ? ' → ' + seatName(g, ans.intel.seat) + ' 的 ' + fmtCard(ans.intel.cardId) : '');
+          return '打出【' + anm + '】' + atStr;
         }
         if (ans.type === 'skill') return '發動技能【' + skName(ans.sk) + '】';
         return String(ans.type || ans);
@@ -162,7 +164,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
         if (ans.type === 'use') {
           var rc = cardById(ans.cardId);
           var rnm = ans.alt ? skName(ans.alt) : ((rc && S.NAMES[rc.name]) || '響應牌');
-          var rt = ans.target != null ? ' → ' + seatName(g, ans.target) : '';
+          var rt = ans.target != null ? ' → ' + seatName(g, ans.target) : (ans.intel && ans.intel.cardId != null ? ' → ' + seatName(g, ans.intel.seat) + ' 的 ' + fmtCard(ans.intel.cardId) : '');
           var rcIdx = ans.code != null ? ans.code : (rc && rc.name === 'mimi' ? ans.arg : null);
           var rcd = rcIdx != null && S.CODES ? '「' + S.CODES[rcIdx] + '」' : '';
           return '響應打出【' + rnm + '】' + rt + rcd;
@@ -176,12 +178,22 @@ var FS = globalThis.FS || (globalThis.FS = {});
         if (req.id === 'gongkai') return (S.ACT_TEXT && S.ACT_TEXT[ans]) || String(ans);
         if (req.id === 'dir') return ans === -1 ? '往左傳（⇄）' : '往右傳';
         return String(ans);
+      case 'opt': {
+        if (Array.isArray(req.options)) {
+          for (var oi = 0; oi < req.options.length; oi++) {
+            if (req.options[oi] && req.options[oi].value === ans) return req.options[oi].label || String(ans);
+          }
+        }
+        return ans === true ? '是（發動／確認）' : (ans === false ? '否（跳過／取消）' : String(ans));
+      }
       case 'pick':
         return '挑選 ' + fmtCard(ans);
+      case 'pickIntel':
+        return ans && ans.cardId != null ? ('選擇 ' + seatName(g, ans.seat) + ' 的情報 ' + fmtCard(ans.cardId)) : '不選擇';
       case 'yn':
         return ans ? '是（發動／確認）' : '否（跳過）';
       case 'seat':
-        return ans != null ? '指定 ' + seatName(g, ans) : '不指定';
+        return (ans != null && ans >= 0) ? ('指定 ' + seatName(g, ans)) : '不指定';
       case 'cards':
         return Array.isArray(ans) && ans.length ? '選擇 ' + ans.map(fmtCard).join('、') : '不選擇';
       default:
@@ -198,8 +210,17 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var fromStr = req.from != null ? (seatName(g, req.from) + ' 的手牌（全亮）：') : '可選牌：';
       return fromStr + req.cards.map(fmtCard).join('、');
     }
+    if (req.type === 'pickIntel' && Array.isArray(req.items)) {
+      return '可選情報：' + req.items.map(function (it) { return seatName(g, it.seat) + ' 的 ' + fmtCard(it.card); }).join('、');
+    }
     if (req.type === 'cards' && Array.isArray(req.cards)) {
       return '可選牌（選 ' + (req.min || 0) + '～' + (req.max || req.n || req.cards.length) + ' 張）：' + req.cards.map(fmtCard).join('、');
+    }
+    if (req.type === 'seat' && Array.isArray(req.seats)) {
+      return '可選目標：' + req.seats.map(function (s) { return seatName(g, s); }).join('、') + (req.cancel ? '（可取消）' : '');
+    }
+    if (req.type === 'opt' && Array.isArray(req.options)) {
+      return '可選項：' + req.options.map(function (o) { return (o && o.label) || String(o && o.value); }).join('／');
     }
     if (req.type === 'choose' && Array.isArray(req.options)) {
       var vStr = req.card && S.variantLines ? ('〔牌面：' + S.variantLines(req.card).join('；') + '〕') : '';
@@ -236,12 +257,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
       }
       if (tr.kind === 'announce' && tr.actor != null) return seatName(g, tr.actor) + ' 宣告準備傳出情報';
       if (tr.kind === 'return' && tr.actor != null) return '情報退回傳出者 ' + seatName(g, tr.actor);
+      if (tr.kind === 'received' && tr.actor != null) return seatName(g, tr.actor) + ' 成功接收情報';
+      if (tr.kind === 'skill' && tr.actor != null) return seatName(g, tr.actor) + ' 發動技能' + (tr.sk ? '【' + skName(tr.sk) + '】' : '');
     }
     if (req.type === 'arrive' && g.transit) {
       var t2 = g.transit;
       var dir2 = t2.mode === 'zhi' ? '直達' : ((MODE_ZH[t2.mode] || t2.mode) + (t2.dir === -1 ? '・往左⇄' : '・往右'));
       return '情報到達你面前（' + seatName(g, t2.sender) + ' 傳出・' + dir2 + (req.forced ? '・必須接收' : '') + '）';
     }
+    if (req.text) return req.text;
     return '';
   }
 
@@ -256,8 +280,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
 
   function normAnswer(req, ans) {
     if (!req) return '';
-    if (req.type === 'main' && ans && typeof ans === 'object' && (ans.type === 'send' || ans.type === 'intel')) {
-      return 'send';
+    if (req.type === 'main' && ans && typeof ans === 'object') {
+      if (ans.type === 'end') return 'end';
+      if (ans.type === 'send' || ans.type === 'intel') return 'send';
     }
     if (ans && typeof ans === 'object' && ans.type === 'send') {
       var sc = cardById(ans.cardId);
@@ -265,18 +290,25 @@ var FS = globalThis.FS || (globalThis.FS = {});
     }
     if (req.type === 'main' || req.type === 'respond' || req.type === 'arrive') {
       if (!ans) return 'pass';
-      if (ans.type === 'pass' || ans.type === 'intel' || ans.type === 'accept' || ans.type === 'reject') return ans.type;
+      if (ans.type === 'pass' || ans.type === 'intel' || ans.type === 'end' || ans.type === 'accept' || ans.type === 'reject') return ans.type;
       if (ans.type === 'skill') return 'skill:' + (ans.sk || '');
       if (ans.type === 'use') {
         var c = cardById(ans.cardId);
         var cIdx = ans.code != null ? ans.code : (c && c.name === 'mimi' ? ans.arg : null);
-        return 'use:' + (ans.alt || (c && c.name) || ans.cardId) + ':' + (ans.target != null ? ans.target : '') + ':' + (cIdx != null ? cIdx : '');
+        var iStr = ans.intel && ans.intel.cardId != null ? (':' + ans.intel.seat + ':' + ans.intel.cardId) : '';
+        return 'use:' + (ans.alt || (c && c.name) || ans.cardId) + ':' + (ans.target != null ? ans.target : '') + ':' + (cIdx != null ? cIdx : '') + iStr;
       }
     }
     if (req.type === 'intel' && ans) {
       var ic = cardById(ans.cardId);
       // 比較傳出的情報顏色、傳遞方式與方向／目標（兩張同色同傳法視為策略一致）
       return 'send:' + (ic ? ic.color : ans.cardId) + ':' + (ans.mode || '') + ':' + (ans.mode === 'zhi' ? ans.target : ans.dir);
+    }
+    if (req.type === 'pickIntel') {
+      return ans && ans.cardId != null ? ('pi:' + ans.seat + ':' + ans.cardId) : 'pi:none';
+    }
+    if (req.type === 'seat') {
+      return (ans != null && ans >= 0) ? ('seat:' + ans) : 'seat:none';
     }
     if (req.type === 'discard' && Array.isArray(ans)) {
       return 'disc:' + ans.slice().sort().join(',');
@@ -407,7 +439,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
           alive: !!p.alive,
           hidden: !!p.hidden,
           rolePublic: !!p.rolePublic,
-          idPublic: !!p.idPublic,
+          idPublic: !!p.revealed,
           role: p.role || null,
           hand: p.hand.map(function (c) { return c.id; }),
           intel: p.intel.map(function (c) { return c.id; }),
@@ -444,11 +476,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
         var e = d.entry;
         actor = e.user; target = e.target != null ? e.target : null;
         var nm = e.alt ? skName(e.alt) : (S.NAMES[e.name] || e.name);
-        var secret = (e.name === 'shitan' || e.name === 'mimi') && e.user !== humanSeat && e.target !== humanSeat;
+        var secret = !e.alt && (e.name === 'shitan' || e.name === 'mimi') && e.user !== humanSeat && e.target !== humanSeat;
         var tgtStr = e.target != null ? ' → ' + N(e.target) : '';
-        var codeIdx = e.code != null ? e.code : (e.name === 'mimi' ? e.arg : null);
+        var codeIdx = e.code != null ? e.code : (!e.alt && e.name === 'mimi' ? e.arg : null);
         var codeStr = codeIdx != null && S.CODES ? '，喊暗號「' + S.CODES[codeIdx] + '」' : '';
-        var varStr = (e.name === 'shitan' || e.name === 'mimi') && S.variantLines && e.card ? ('〔牌面：' + S.variantLines(e.card).join('；') + '〕') : '';
+        var varStr = !e.alt && (e.name === 'shitan' || e.name === 'mimi') && S.variantLines && e.card ? ('〔牌面：' + S.variantLines(e.card).join('；') + '〕') : '';
         god = N(e.user) + (d.response ? ' 響應打出' : ' 打出') + '【' + nm + '】' + tgtStr + codeStr + '（' + fmtCard(e.card) + '）' + varStr;
         pub = secret
           ? (N(e.user) + (d.response ? ' 響應打出' : ' 打出') + '【' + nm + '】' + tgtStr + codeStr + '（牌面僅雙方可見）')
@@ -456,11 +488,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
         break;
       case 'negate':
         actor = d.by.user; target = d.entry.user;
-        pub = god = N(d.by.user) + ' 識破了 ' + N(d.entry.user) + ' 的【' + (S.NAMES[d.entry.name] || d.entry.name) + '】';
+        pub = god = N(d.by.user) + ' 識破了 ' + N(d.entry.user) + ' 的【' + (d.entry.alt ? skName(d.entry.alt) : (S.NAMES[d.entry.name] || d.entry.name)) + '】';
         break;
       case 'retarget':
         actor = d.by.user; target = d.to;
-        pub = god = N(d.by.user) + ' 離間：將【' + S.NAMES[d.entry.name] + '】目標從 ' + N(d.from) + ' 改為 ' + N(d.to);
+        pub = god = N(d.by.user) + ' 離間：將【' + (d.entry.alt ? skName(d.entry.alt) : S.NAMES[d.entry.name]) + '】目標從 ' + N(d.from) + ' 改為 ' + N(d.to);
         break;
       case 'lock':
         actor = d.by; target = d.seat;
@@ -579,6 +611,14 @@ var FS = globalThis.FS || (globalThis.FS = {});
         actor = d.seat;
         var rnm = roleName(g.players[d.seat] && g.players[d.seat].role);
         pub = god = N(d.seat) + (d.hidden ? ' 隱藏角色' : (' 翻開角色【' + rnm + '】')) + (d.sk ? '（' + skName(d.sk) + '）' : '');
+        break;
+      case 'flipIntel':
+        actor = d.by != null ? d.by : d.seat;
+        pub = god = (actor != null ? N(actor) + ' 翻開傳遞中情報：' : '傳遞中情報翻開：') + fmtCard(d.card);
+        break;
+      case 'coveredReveal':
+        actor = d.seat;
+        pub = god = N(d.seat) + ' 翻開絕密任務角色【' + roleName(d.role) + '】';
         break;
       case 'identity':
         actor = d.seat;
@@ -792,6 +832,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
         rbGame.aiMem = rbMems;
       }
 
+      var notCamp = {};
       g._getBeliefs = function () {
         var pool = g.pool || { qian: 0, jun: 0, te: 0 }, hasTe = !!(pool.te > 0);
         var myCamp = hp.identity, enCamp = myCamp === 'qian' ? 'jun' : 'qian';
@@ -813,19 +854,26 @@ var FS = globalThis.FS || (globalThis.FS = {});
         g.players.forEach(function (pl) {
           if (pl.seat === humanSeat) return;
           var c = conf[pl.seat] || null, deduced = false;
+          var nc = notCamp[pl.seat] || {};
+          var canQ = remQ > 0 && !nc.qian, canJ = remJ > 0 && !nc.jun, canT = hasTe && remT > 0 && !nc.te;
+          var posCnt = (canQ ? 1 : 0) + (canJ ? 1 : 0) + (canT ? 1 : 0);
           var probs;
           if (c) {
             probs = { qian: c === 'qian' ? 100 : 0, jun: c === 'jun' ? 100 : 0, te: c === 'te' ? 100 : 0 };
           } else if (onlyCamp) {
             c = onlyCamp; deduced = true;
             probs = { qian: c === 'qian' ? 100 : 0, jun: c === 'jun' ? 100 : 0, te: c === 'te' ? 100 : 0 };
+          } else if (posCnt === 1) {
+            c = canQ ? 'qian' : (canJ ? 'jun' : 'te'); deduced = true;
+            probs = { qian: c === 'qian' ? 100 : 0, jun: c === 'jun' ? 100 : 0, te: c === 'te' ? 100 : 0 };
           } else if (!expertHumanMem || !S.AI || remSum <= 0) {
-            var dSum = Math.max(1, remSum);
-            probs = roundTo100({ qian: remQ / dSum, jun: remJ / dSum, te: remT / dSum }, hasTe);
+            var rQ = canQ ? remQ : 0, rJ = canJ ? remJ : 0, rT = canT ? remT : 0;
+            var dSum = Math.max(1, rQ + rJ + rT);
+            probs = roundTo100({ qian: rQ / dSum, jun: rJ / dSum, te: rT / dSum }, hasTe);
           } else if (myCamp === 'te') {
             var pTe = 0;
-            if (hasTe && remT > 0) {
-              var rawTe = remT / remSum;
+            if (canT) {
+              var rawTe = remT / Math.max(1, (canQ ? remQ : 0) + (canJ ? remJ : 0) + remT);
               var xEv = expertHumanMem.xiaobaiEvidence && expertHumanMem.xiaobaiEvidence[pl.seat];
               var teEv = expertHumanMem.teEv && expertHumanMem.teEv[pl.seat];
               var totEv = (xEv || 0) + (teEv || 0);
@@ -838,29 +886,31 @@ var FS = globalThis.FS || (globalThis.FS = {});
             var qShare = rbMem
               ? (rbMem.sure[pl.seat] === true ? 0.98 : (rbMem.sure[pl.seat] === false ? 0.02 : (1 / (1 + Math.exp(-rbMem.L[pl.seat])))))
               : (remQ / Math.max(1, remQ + remJ));
-            var pQ = remQ === 0 ? 0 : (remJ === 0 ? (1 - pTe) : (1 - pTe) * qShare);
-            var pJ = remJ === 0 ? 0 : (remQ === 0 ? (1 - pTe) : (1 - pTe) * (1 - qShare));
+            var pQ = !canQ ? 0 : (!canJ ? (1 - pTe) : (1 - pTe) * qShare);
+            var pJ = !canJ ? 0 : (!canQ ? (1 - pTe) : (1 - pTe) * (1 - qShare));
             probs = roundTo100({ qian: pQ, jun: pJ, te: pTe }, hasTe);
           } else {
             var remMine = myCamp === 'qian' ? remQ : remJ;
             var remEn = enCamp === 'qian' ? remQ : remJ;
+            var canMine = remMine > 0 && !nc[myCamp];
+            var canEn = remEn > 0 && !nc[enCamp];
             var sureFlag = expertHumanMem.sure[pl.seat];
-            if (sureFlag === true && remMine > 0) {
+            if (sureFlag === true && canMine) {
               c = myCamp; deduced = true;
               probs = { qian: c === 'qian' ? 100 : 0, jun: c === 'jun' ? 100 : 0, te: 0 };
             } else {
-              var pMine = (sureFlag === false || remMine === 0) ? 0 : clampProb(S.AI.pAlly(obsGame, obsMe, pl.seat), 0.01, 0.99);
+              var pMine = (sureFlag === false || !canMine) ? 0 : clampProb(S.AI.pAlly(obsGame, obsMe, pl.seat), 0.01, 0.99);
               var pTe2 = 0;
-              if (hasTe && remT > 0) {
-                var rawTe2 = (S.R && S.R.pTeDef) ? S.R.pTeDef(obsGame, obsMe, pl) : ((1 - pMine) * remT / Math.max(1, remT + remEn));
+              if (canT) {
+                var rawTe2 = (S.R && S.R.pTeDef) ? S.R.pTeDef(obsGame, obsMe, pl) : ((1 - pMine) * remT / Math.max(1, remT + (canEn ? remEn : 0)));
                 pTe2 = clampProb(rawTe2, 0.01, 0.95);
               }
               var pEn = 0;
-              if (sureFlag === false && remT === 0 && remEn > 0) {
+              if ((sureFlag === false || !canMine) && !canT && canEn) {
                 c = enCamp; deduced = true; pMine = 0; pTe2 = 0; pEn = 1;
-              } else if (sureFlag === false && remEn === 0 && remT > 0) {
+              } else if ((sureFlag === false || !canMine) && !canEn && canT) {
                 c = 'te'; deduced = true; pMine = 0; pEn = 0; pTe2 = 1;
-              } else if (remEn === 0) {
+              } else if (!canEn) {
                 pEn = 0;
               } else if (pMine + pTe2 >= 0.99) {
                 var sc = 0.98 / (pMine + pTe2);
@@ -889,6 +939,14 @@ var FS = globalThis.FS || (globalThis.FS = {});
       humanKnownId[humanSeat] = hp.identity;
 
       function pushStep(type, d) {
+        if (type === 'transitEnd') {
+          if (pendingArriveDec && !pendingArriveDec.godOutcome && pendingArriveDec._cardId != null) {
+            pendingArriveDec.godOutcome = '該情報真相為 ' + fmtCard(pendingArriveDec._cardId);
+          }
+          pendingArriveDec = null;
+          pendingSendDec = null;
+          return;
+        }
         var desc = describeEvent(g, type, d, humanSeat);
         if (!desc) return;
         if ((type === 'learn' || type === 'identView') && d.seat === humanSeat) humanKnownId[d.about] = d.identity;
@@ -939,10 +997,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
           pendingArriveDec.godOutcome = '實際收到：' + fmtCard(d.card);
           pendingArriveDec = null;
         }
-        if (type === 'transitEnd') {
-          if (pendingArriveDec && !pendingArriveDec.godOutcome && pendingArriveDec._cardId != null) {
-            pendingArriveDec.godOutcome = '該情報真相為 ' + fmtCard(pendingArriveDec._cardId);
-          }
+        if (type === 'death' && d && d.seat === humanSeat) {
           pendingArriveDec = null;
           pendingSendDec = null;
         }
@@ -988,7 +1043,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
               mode: game.transit.mode,
               dir: game.transit.dir,
               faceUp: !!game.transit.faceUp,
-              seenHuman: !!(game.transit.seen && game.transit.seen.has(humanSeat))
+              seenHuman: !!(game.transit.seen && game.transit.seen.has(humanSeat)),
+              knownHuman: (game.transit.known && game.transit.known[humanSeat]) || null
             } : null;
 
             // 執行原本的人類操作（回傳值原封不動）
@@ -1048,13 +1104,19 @@ var FS = globalThis.FS || (globalThis.FS = {});
       // 訂閱所有引擎事件
       g.on(function (type, d) {
         if (finished) return;
+        if (type === 'gongkaiResult' && d && d.card && d.card.v && d.act !== d.card.v.act) {
+          if (!notCamp[d.seat]) notCamp[d.seat] = {};
+          notCamp[d.seat][d.card.v.forced] = true;
+        }
         // 同步更新人類獨立專家 AI 記憶（只讀公開＋人類合法可見資訊；複用影子物件零額外 GC 配置）
         if (expertHumanMem && S.AI && S.AI.obs && S.AI.obs[type]) {
           try {
             S.AI.obs[type](obsGame, obsMe, expertHumanMem, d);
             if (rbMem) {
-              S.AI.obs[type](rbGame, rbMe, rbMem, d);
-              if (type === 'learn' && d && d.seat === humanSeat && d.about != null) {
+              if (!(d && d.seat === humanSeat && (type === 'identity' || type === 'death' || type === 'gongkaiResult'))) {
+                S.AI.obs[type](rbGame, rbMe, rbMem, d);
+              }
+              if (type === 'learn' && d && d.seat === humanSeat && d.about != null && d.about !== humanSeat) {
                 rbMem.sure[d.about] = (d.identity === 'qian');
                 rbMem.ver = (rbMem.ver || 0) + 1;
               }

@@ -77,9 +77,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
       '- **雙色情報（機密文件）計算**：同時算作 1 張紅情報與 1 張藍情報；但對特工的「6 張真情報勝利」只算 1 張真情報。',
       '- **特工陣營（無隊友）勝利條件**：達成自己角色牌上的「機密任務」，或個人面前存有 **6 張真情報**（紅／藍／雙色皆算真情報），立即宣勝。',
       '- **假情報（灰色）與死亡**：任一玩家面前集滿 **3 張假情報**立即死亡，其面前所有情報作廢並移出計數，且通常公開真實身分（除非擁有【城府】技能）。',
-      '- **最後存活者勝利**：若全場只剩 1 名存活玩家，該玩家單獨獲勝。',
-      '- **同時達成勝利優先順序**：特工優先於軍情／潛伏陣營勝利；多名特工同時達成則共同獲勝；若【譯電員】或【七百】在軍情／潛伏宣勝瞬間滿足其「他人宣勝時存有 2 張紅／藍情報」任務，會直接搶先獲勝並使該陣營宣勝失敗（若與其他特工同時宣勝則共同獲勝）。',
-      '- **致命香水【絕密任務】特例**：開局隨機蓋一張角色牌作為絕密任務（僅取任務、不取技能；僅本人可見）。若她是軍情／潛伏且先達成絕密任務，她單獨獲勝（與所屬陣營同時達成時則與同陣營一起贏）。',
+      '- **最後存活者勝利與 4 人局特例**：若全場只剩 1 名存活玩家，該玩家單獨獲勝；4 人局若最後只剩 2 名玩家存活且透過【試探】確認互為同陣營（非特工），雙方立即共同獲勝。',
+      '- **同時達成勝利優先順序與宣勝優先於死亡**：特工優先於軍情／潛伏陣營勝利；多名特工同時達成則共同獲勝；若【譯電員】或【七百】特工在軍情／潛伏（或非特工【致命香水】絕密任務）宣勝瞬間滿足「他人宣勝時存有 2 張紅／藍情報」任務，直接搶先獲勝並攔截原宣勝。宣勝優先於死亡（如老金收第 3 張假情報瞬間發動【棄車保帥】湊滿宣勝則直接贏而不死）。',
+      '- **致命香水【絕密任務】特例**：開局隨機蓋一張角色牌作為絕密任務（僅取任務、不取技能；僅本人可見）。若她是軍情／潛伏且先達成絕密任務，她單獨獲勝（與所屬陣營同時達成時則與同陣營一起贏；若同時觸發存活特工【譯電員】／【七百】任務則由特工優先搶勝）。',
       '',
       '### 1.2 回合流程與卡牌雙重用途',
       '- **每張基礎牌（全牌庫 87 張）皆有兩種用途**：(1) 在合適時機當**功能牌**打出觸發效果；(2) 在情報傳出階段當作**情報**傳出（顏色為紅／藍／雙色／假，並帶有傳遞方式與標記）。',
@@ -93,9 +93,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
       '- **特殊標記**（標記開啟時）：`⇄ 轉向`＝密電／文本傳出時可改往左手邊傳；`🔒 加密`＝該情報被接收後**無法被【燒毀】或燒毀類技能燒掉**。',
       '',
       '### 1.4 響應連鎖與資訊保密規則',
-      '- **後發先至（LIFO）**：每當有人使用功能牌、宣告傳出情報、或有人要接收情報時，其他玩家可依序打出響應牌；最後打出的牌最先結算。【識破】可以識破【識破】。',
+      '- **後發先至（LIFO）與例外**：每當有人使用功能牌、宣告傳出情報、或有人要接收情報時，其他玩家可依序打出響應牌；最後打出的牌最先結算。【識破】可以識破【識破】，但**不能識破角色技能**（由技能改用的卡牌如【拷問】【緊急下達】【就計】【機敏】本質仍是卡牌，可以被【識破】）。多張【秘密下達】疊加為規則例外，按**先打先生效（FIFO）**結算。',
+      '- **先付代價與燒毀定義**：技能／卡牌含「然後」時須先付代價（翻蓋、棄牌、燒情報、亮身分等）再進響應，被識破亦不退還代價；「燒毀」情報移入棄牌堆**不算棄牌**（不觸發福爾摩斯【線索】）。',
       '- **被鎖定（【鎖定】）**：本回合內傳到被鎖定者面前的情報不能拒收（但仍可透過轉移／調虎離山／截獲／識破等手段改變結果）。',
-      '- **試探與秘密下達**：打出時牌面僅使用者與目標可見，且使用結算後蓋著移出遊戲（不進棄牌堆）。【試探】被指定者必須**如實**依自身真實身分執行牌面動作（說暗語版不可說謊，但若有手牌可改選「被抽一張手牌」來避免說暗語）。',
+      '- **試探與秘密下達**：打出時牌面僅使用者與目標可見，且使用結算後蓋著移出遊戲（不進棄牌堆；但六姐【拷問】改用的【試探】與情報處長【緊急下達】改用的【秘密下達】進棄牌堆）。【試探】被指定者必須**如實**依自身真實身分執行牌面動作（說暗語版不可說謊，但若有手牌可改選「被抽一張手牌」來避免說暗語）。',
       '- **常駐角色 vs 狀態角色**：**常駐角色（無狀態標籤）開局即面朝上公開，全場皆可見**；**狀態角色**開局可選擇面朝下隱藏，其他人不知道他是誰；標記「暴露」的技能須從隱藏翻開才能用，標記「隱藏」的技能須從暴露蓋回才能用（主動技能未特別註明「他人回合／任何響應時機」者，預設於自己回合出牌階段使用）。',
       '',
       '### 1.5 全 15 種功能牌精確效果速查'
@@ -126,8 +127,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var r = S.RoleById[rid];
       if (!r) return;
       var gd = S.Guide && S.Guide[rid];
+      var misText = (S.R && typeof S.R.missionPlain === 'function') ? S.R.missionPlain(rid) : r.mission;
       lines.push('### ' + r.name + (r.status ? '（狀態角色：可隱藏／暴露切換）' : '（常駐角色：開局公開）'));
-      lines.push('- **機密任務（特工／絕密任務目標）**：' + r.mission);
+      lines.push('- **機密任務（特工／絕密任務目標）**：' + misText);
       (r.skills || []).forEach(function (sk) {
         var tagStr = sk.tag && TAG_ZH[sk.tag] ? ' ' + TAG_ZH[sk.tag] : '';
         lines.push('- **技能【' + sk.name + '】**' + tagStr + '：' + sk.text);
@@ -196,17 +198,22 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var decs = (rec.decisions || []).filter(function (d) { return d && !d.trivial; });
     if (!decs.length) return '';
     var players = rec.players || [];
+    var meP = players.find(function (x) { return x.seat === rec.humanSeat; });
+    var isTe = !!(meP && meP.identity === 'te');
     var nameOf = function (s) {
       var p = players.find(function (x) { return x.seat === +s; });
       return p ? p.name : ('#' + (+s + 1));
     };
+    var COL_ZH = { red: '紅', blue: '藍', black: '假', dual: '雙' };
 
-    var agreed = decs.filter(function (d) { return d.agreed; }).length;
+    var evalDecs = decs.filter(function (d) { return d.expertText != null; });
+    var agreed = evalDecs.filter(function (d) { return d.agreed; }).length;
+    var agreePct = evalDecs.length ? Math.round((agreed / evalDecs.length) * 100) : 100;
     var keyCnt = decs.filter(function (d) { return d.severity === 'key' || d.severity === 'blunder'; }).length;
 
     var lines = [
       '',
-      '## 五、我方所有非瑣碎決策 vs 專家 AI 建議（共 ' + decs.length + ' 手｜一致率 ' + Math.round((agreed / decs.length) * 100) + '%｜關鍵分歧 ' + keyCnt + ' 手）',
+      '## 五、我方所有非瑣碎決策 vs 專家 AI 建議（共 ' + decs.length + ' 手｜一致率 ' + agreePct + '%｜關鍵分歧 ' + keyCnt + ' 手）',
       '> 說明：「專家 AI 建議」是在**與我當時完全相同的合法可見資訊**下算出來的（不偷看暗牌／身分）；各對手隊友％為引擎獨立貝氏評分（未必歸一化到 100%）。「上帝視角結果」是事後揭曉的實際牌面與接收者真相。',
       ''
     ];
@@ -222,11 +229,13 @@ var FS = globalThis.FS || (globalThis.FS = {});
       if (d.transit) {
         var tVis = d.transit.faceUp || d.transit.seenHuman
           ? ('可見：' + fmtCard(d.transit.cardId, true))
-          : ('當時面朝下未知（上帝真相：' + fmtCard(d.transit.cardId, true) + '）');
+          : (d.transit.knownHuman
+            ? ('當時已知顏色：' + (COL_ZH[d.transit.knownHuman] || d.transit.knownHuman) + '色（上帝真相：' + fmtCard(d.transit.cardId, true) + '）')
+            : ('當時面朝下未知（上帝真相：' + fmtCard(d.transit.cardId, true) + '）'));
         var holderStr = d.transit.holder != null ? ('｜目前在 ' + nameOf(d.transit.holder) + ' 面前') : '';
         lines.push('- **場上傳遞中情報**：由 ' + nameOf(d.transit.sender) + ' 傳出（' + ((S.MODE_TEXT && S.MODE_TEXT[d.transit.mode]) || d.transit.mode) + (d.transit.mode !== 'zhi' ? (d.transit.dir === -1 ? '・往左⇄' : '・往右') : '') + '）' + holderStr + '｜' + tVis);
       }
-      if (d.expertBelief && Object.keys(d.expertBelief).length) {
+      if (!isTe && d.expertBelief && Object.keys(d.expertBelief).length) {
         var belStr = Object.keys(d.expertBelief).map(function (s) { return nameOf(s) + ':' + d.expertBelief[s] + '%隊友'; }).join('、');
         lines.push('- **當時純公開線索推論（不作弊）**：' + belStr);
       }

@@ -439,12 +439,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
   // ---------- 渲染：單局 Tab 2 關鍵決策覆盤 ----------
   function renderDecisionsTab(m) {
     var all = (m.decisions || []).filter(function (d) { return d && !d.trivial; });
+    var evalAll = all.filter(function (d) { return d.expertText != null; });
     var shown = all.filter(function (d) {
       if (state.decFilter === 'key') return d.severity === 'key' || d.severity === 'blunder';
-      if (state.decFilter === 'diff') return !d.agreed;
+      if (state.decFilter === 'diff') return d.expertText != null && !d.agreed;
       return true;
     });
-    var agreed = all.filter(function (d) { return d.agreed; }).length;
+    var agreed = evalAll.filter(function (d) { return d.agreed; }).length;
+    var diffCnt = evalAll.length - agreed;
+    var agreePct = evalAll.length ? Math.round((agreed / evalAll.length) * 100) : 100;
     var keyCnt = all.filter(function (d) { return d.severity === 'key' || d.severity === 'blunder'; }).length;
 
     var fBtn = function (k, label) {
@@ -481,10 +484,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
 
     return '<div class="hs-panel">' +
       '<div class="hs-filters" style="margin-bottom:14px">' +
-        '<h3 style="margin:0;flex:1">關鍵決策覆盤（共 ' + all.length + ' 手 · 一致率 ' + (all.length ? Math.round((agreed / all.length) * 100) : 100) + '% · 關鍵分歧 ' + keyCnt + ' 手）</h3>' +
+        '<h3 style="margin:0;flex:1">關鍵決策覆盤（共 ' + all.length + ' 手 · 一致率 ' + agreePct + '% · 關鍵分歧 ' + keyCnt + ' 手）</h3>' +
         '<div class="hs-seg">' +
           fBtn('key', '關鍵分歧 (' + keyCnt + ')') +
-          fBtn('diff', '與專家不同 (' + (all.length - agreed) + ')') +
+          fBtn('diff', '與專家不同 (' + diffCnt + ')') +
           fBtn('all', '全部 (' + all.length + ')') +
         '</div>' +
       '</div>' +

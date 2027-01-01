@@ -31,8 +31,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
   };
   AI.newMem = function (g, p) {
     var total = 0; Object.keys(g.pool).forEach(function (k) { total += g.pool[k]; });
-    var pa = (g.pool[p.identity] - 1) / (total - 1), l0 = Math.log(pa / (1 - pa));
-    return { L: g.players.map(function () { return l0; }), sure: {}, once: { turn: -1, map: {} }, intent: null, ver: 0 };
+    var cnt = g.pool[p.identity] || 0;
+    var pa = total > 1 ? (cnt - 1) / (total - 1) : 0;
+    var paSafe = clamp(pa, 0.001, 0.999);
+    var l0 = Math.log(paSafe / (1 - paSafe));
+    var sure = {};
+    if (p.identity !== 'te' && cnt <= 1) {
+      g.players.forEach(function (q) { if (q.seat !== p.seat) sure[q.seat] = false; });
+    }
+    return { L: g.players.map(function () { return l0; }), sure: sure, once: { turn: -1, map: {} }, intent: null, ver: 0 };
   };
   // me 認為 seat 是自己人的機率
   AI.pAlly = function (g, me, seat) {
@@ -222,6 +229,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
       if (d.act !== v.act) {   // 做了另一個動作：一定不是被強制的那個身分
         var other = g.camps.filter(function (k) { return k !== v.forced; });
         if (other.length === 1) setSure(g, me, m, d.seat, other[0]);
+        else if (v.forced === me.identity && me.identity !== 'te') {
+          var was = m.sure[d.seat] == null ? null : m.sure[d.seat];
+          m.sure[d.seat] = false; m.ver = (m.ver || 0) + 1;
+          if (was == null) replay(g, me, m, d.seat);
+          settle(g, me, m);
+        }
       } else { var gb = AI.wOf(me).gongkaiBump; bump(g, me, m, d.seat, v.forced === me.identity ? gb : -gb); }
     },
     learn: function (g, me, m, d) { if (d.seat === me.seat) setSure(g, me, m, d.about, d.identity); },
