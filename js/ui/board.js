@@ -462,6 +462,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (fe.stBB.textContent !== sB) fe.stBB.textContent = sB;
     if (fe.stKB.textContent !== sK) fe.stKB.textContent = sK;
     fe.stK.classList.toggle('warn', c.black >= 2 && p.alive);
+    if (mine) {
+      var lockedK = 0;
+      for (var li = 0; li < p.intel.length; li++) if (p.intel[li].color === 'black' && p.intel[li].lock) lockedK++;
+      fe.stK.classList.toggle('has-lock', lockedK > 0);
+      fe.stK.classList.toggle('all-lock', c.black > 0 && lockedK === c.black);
+      var kTitle = lockedK > 0
+        ? '假情報：三張就死亡（其中 ' + lockedK + ' 張已加密，無法燒毀）'
+        : '假情報：三張就死亡';
+      if (fe.stK.title !== kTitle) fe.stK.title = kTitle;
+    }
     var gs = fe.stGuess, known = g.know[UI.me] && g.know[UI.me].ident[p.seat];
     if (gs) {   // 陣營筆記：有軍徽圖就顯示軍徽
       var gv = show ? p.identity : (known || UI.guess[p.seat] || '');
@@ -572,8 +582,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function coverOk(p) { return !!p.flags.covered && (p.seat !== UI.me || !!UI.coverSeen); }
   UI.coverOk = coverOk;
   UI.renderMine = function (f, p, c) {
-    var fe = f._e, ms = fe.meStatus, msCls = 'me-status' + (p.alive ? '' : ' dead'), msTxt = '狀態：' + (p.alive ? '正常' : '陣亡');
+    var fe = f._e, ms = fe.meStatus;
+    var msCls = 'me-status' + (!p.alive ? ' dead' : (p.revealed ? ' revealed' : ''));
+    var msTxt = !p.alive ? '狀態：陣亡' : (p.revealed ? '身分已翻' : '狀態：正常');
+    var msTitle = p.alive && p.revealed ? '你的身分牌已翻開公開（無法再次翻開）' : '';
     if (ms.className !== msCls) ms.className = msCls;
+    if (ms.title !== msTitle) ms.title = msTitle;
     var msSp = fe.meStatusSp;
     if (msSp.textContent !== msTxt) msSp.textContent = msTxt;
     var mtTile = fe.mynoteTile, mtK = p.identity + ':' + (EMB[p.identity] ? 1 : 0);

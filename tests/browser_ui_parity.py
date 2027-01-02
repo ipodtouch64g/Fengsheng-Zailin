@@ -1159,6 +1159,30 @@ class BrowserUIParityTests(unittest.TestCase):
               await FS.UI.ev.gain({ seat: 0, cards: [h1, h2], why: '血染' });
               const feedText = (FS.UI.feedEl() || {}).textContent || '';
 
+              // r20: encrypted black intel padlock (.st.k.has-lock/.all-lock + .chip.lock SVG), revealed status (身分已翻), & 貝雷帽 guide note
+              const lockedBlk = FS.Cards.find(c => c.color === 'black' && c.lock);
+              g.players[0].role = 'beileimao';
+              g.players[0].revealed = false;
+              g.players[0].intel = [lockedBlk];
+              FS.UI.updateFrame(g.players[0]);
+              const stK = document.querySelector('#me .pf.mine .st.k');
+              const r20AllLock = stK.classList.contains('has-lock') && stK.classList.contains('all-lock') && stK.title.includes('已加密，無法燒毀');
+              const chipLockEl = document.querySelector('#me .me-slots .chip.black.lock');
+              const chipLockBg = chipLockEl ? getComputedStyle(chipLockEl, '::after').backgroundImage : '';
+              const r20ChipSvg = chipLockBg.includes('svg+xml');
+              g.players[0].intel = [lockedBlk, blkA];
+              g.players[0].revealed = true;
+              FS.UI.updateFrame(g.players[0]);
+              const r20MixedLock = stK.classList.contains('has-lock') && !stK.classList.contains('all-lock') && stK.classList.contains('warn');
+              const msEl = document.querySelector('#me .me-status');
+              const r20Revealed = msEl.classList.contains('revealed') && msEl.textContent.trim() === '身分已翻';
+              await FS.Main.ensureGuides();
+              FS.UI.openGuide('beileimao');
+              const guideText = (document.getElementById('guide') || {}).textContent || '';
+              const r20GuideNote = guideText.includes('發動條件：自己面前須存有至少一張「未加密」假情報');
+              const gClose = document.querySelector('#guide .gclose');
+              if (gClose) gClose.click();
+
               return {
                 discardIntelRendered,
                 discAnsLen: discAns.length,
@@ -1168,7 +1192,12 @@ class BrowserUIParityTests(unittest.TestCase):
                 shownOnZyCount: shownOnZy.length,
                 tgtWhyCleared,
                 hasSecondLine,
-                gainShowsBothCards: feedText.includes(FS.NAMES[h1.name]) && feedText.includes(FS.NAMES[h2.name])
+                gainShowsBothCards: feedText.includes(FS.NAMES[h1.name]) && feedText.includes(FS.NAMES[h2.name]),
+                r20AllLock,
+                r20ChipSvg,
+                r20MixedLock,
+                r20Revealed,
+                r20GuideNote
               };
             }""")
             self.assertEqual(res["discardIntelRendered"], 0, "老鬼 discard must NEVER render intel cards in #hand (P0-8)")
@@ -1180,6 +1209,11 @@ class BrowserUIParityTests(unittest.TestCase):
             self.assertTrue(res["tgtWhyCleared"], "UI.tgtWhy must clear on UI.done() (P1-9)")
             self.assertTrue(res["hasSecondLine"], "鋼鐵特工 target2 must draw second targeting arrow (P2-11)")
             self.assertTrue(res["gainShowsBothCards"], "UI.ev.gain toast must list all gained cards (P2-11)")
+            self.assertTrue(res["r20AllLock"], "st.k must show .has-lock/.all-lock and tooltip when all black intel are encrypted (r20)")
+            self.assertTrue(res["r20ChipSvg"], ".chip.lock::after must render antique-brass SVG padlock (r20)")
+            self.assertTrue(res["r20MixedLock"], "st.k must show .has-lock + .warn without .all-lock on 1 locked + 1 normal black intel (r20)")
+            self.assertTrue(res["r20Revealed"], "#me .me-status must show .revealed + 身分已翻 when identity is revealed (r20)")
+            self.assertTrue(res["r20GuideNote"], "貝雷帽 role guide must render non-destructive activation condition note (r20)")
             self.assertEqual(failed_http, [], f"HTTP errors: {failed_http}")
             self.assertEqual(errors, [], f"Page errors: {errors}")
         finally:

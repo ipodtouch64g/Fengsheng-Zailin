@@ -494,7 +494,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var showOpt = function (o) {
       // 暗殺：有人用牌、發動技能時，只在回合玩家已有兩張假情報（一擊致命）時才問，免得每張牌都跳詢問
       if (o.skill === 'ansha' && (trig.kind === 'use' || trig.kind === 'skill')) { var T0 = g.players[g.turn.seat]; return g.counts(T0).black >= 2; }
-      if (o.skill === 'xianjing') return anshaOnMe || skillDanger || (trig.kind === 'use' && (isKey || topDrawTrue)) || !!(o.when && o.when.indexOf(trig.kind) >= 0);
+      if (o.skill === 'xianjing') {
+        if (trig.kind === 'arrive') return !!(meNearDeath || (g && g.transit && g.transit.faceUp));
+        return true;   // 官方規則 P15：任何響應點可用（出牌、宣言、接收、成功接收、傳回、發動技能皆問）
+      }
       if (o.skill === 'juji') {
         if (trig.kind === 'arrive') return false;   // 到達時另有 arrive 流程，免得每個過路座位都跳詢問
         if (trig.kind === 'use') return isKey || topDrawTrue;
@@ -504,11 +507,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
       if (o.name === 'poyi') return !UI.poyiMine && (isKey || trig.kind === 'arrive');   // 破譯：情報每傳到一個人面前都問
       return true;
     };
-    var hasOther = req.options.some(function (o) { return o.name !== 'shaohui' && showOpt(o); });
+    var hasOther = req.options.some(function (o) { return o.name !== 'shaohui' && o.skill !== 'xianjing' && showOpt(o); });
     return req.options.filter(function (o) {
+      if (o.skill === 'xianjing') return showOpt(o) || hasOther;
       if (o.name === 'shaohui') {
         if (trig.kind === 'received' && !!trig.card && trig.card.color === 'black') return true;   // 有人收到黑情報
-        if (hasOther) return true;   // 已因其他牌／技能開啟響應畫面時，手上的燒毀保持可點（依官方 P3 任意響應點可用）
+        if (hasOther || req.options.some(function (x) { return x.skill === 'xianjing' && showOpt(x); })) return true;   // 已因其他牌／技能開啟響應畫面時，手上的燒毀保持可點（依官方 P3 任意響應點可用）
         var canBurnMe = Array.isArray(o.intels) && o.intels.some(function (it) { return it.seat === UI.me; });
         if (anshaOnMe && canBurnMe) return true;   // 被暗殺時可後發先至燒毀自救
         if (topDrawBlack && Array.isArray(o.intels) && o.intels.some(function (it) { return it.seat === top.user; })) return true;   // 壓制對手的增援

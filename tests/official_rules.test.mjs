@@ -1235,15 +1235,52 @@ test('Rulebook P10/P11/P15/P6 r16 fixes: self-arrive skills (速譯 on 直達, �
     assert.equal(g2.players[0].alive, true, 'Burning 1 black via 【險境還生】 before forced receive must save 貝雷帽');
     assert.equal(g2.counts(g2.players[0]).black, 2);
 
-    // UI.respFilter must also expose 險境還生 when 暗殺 is targeting 貝雷帽
+    // UI.respFilter must expose 險境還生 on 暗殺, general card use, face-up/near-death arrive, and piggyback 燒毀
+    assert.ok(FS.SK.xianjing.resp.when.includes('use'), 'xianjing.resp.when must include use');
+    assert.ok(FS.SK.xianjing.resp.when.includes('arrive'), 'xianjing.resp.when must include arrive');
+    // After revealing via xianjing above, p.revealed === true -> cannot activate again
+    assert.equal(FS.SK.xianjing.main.can(g2, g2.players[0]), false, '【險境還生】 must be blocked once identity is revealed');
+    assert.equal(FS.SK.xianjing.resp.can(g2, g2.players[0]), false, '【險境還生】 resp must be blocked once identity is revealed');
+    // With unrevealed identity but ONLY encrypted black intel -> cannot activate
+    const lockedBlk = makeCard(FS, (c) => c.color === 'black' && c.lock, used);
+    g2.players[0].revealed = false;
+    g2.players[0].intel = [lockedBlk];
+    assert.equal(FS.SK.xianjing.main.can(g2, g2.players[0]), false, '【險境還生】 must be blocked when only encrypted black intel exists');
+    // With unencrypted black intel -> can activate
+    g2.players[0].intel = [myBlk1];
+    assert.equal(FS.SK.xianjing.main.can(g2, g2.players[0]), true, '【險境還生】 must be available with unencrypted black intel and unrevealed identity');
+
     FS.UI.game = g2;
     FS.UI.me = 0;
-    const filtered = FS.UI.respFilter({
+    const xjOpt = { skill: 'xianjing', name: '險境還生', when: FS.SK.xianjing.resp.when };
+    const shOpt = { name: 'shaohui', cardId: 99, need: 'intel', intels: [{ seat: 0, card: myBlk1 }] };
+    const filteredAnsha = FS.UI.respFilter({
       type: 'respond',
       trig: { kind: 'use', actor: 0, chain: [{ skill: 'ansha', user: 1, data: { target: 0 } }] },
-      options: [{ skill: 'xianjing', name: '險境還生', when: ['received', 'announce', 'accept'] }]
+      options: [xjOpt]
     });
-    assert.equal(filtered.length, 1, 'UI.respFilter must expose 【險境還生】 when countering 【暗殺】 targeting me');
+    assert.equal(filteredAnsha.length, 1, 'UI.respFilter must expose 【險境還生】 when countering 【暗殺】 targeting me');
+    const filteredUse = FS.UI.respFilter({
+      type: 'respond',
+      trig: { kind: 'use', actor: 1, chain: [] },
+      top: { user: 1, name: 'shitan', target: 2 },
+      key: false,
+      options: [xjOpt, shOpt]
+    });
+    assert.equal(filteredUse.length, 2, 'UI.respFilter must expose 【險境還生】 on non-key card use and keep 【燒毀】 piggyback');
+    // On face-down arrive with only 1 black intel and no other options, do not nag on passing seat
+    g2.transit = { faceUp: false };
+    assert.equal(FS.UI.respFilter({ type: 'respond', trig: { kind: 'arrive', actor: 2 }, key: false, options: [xjOpt] }).length, 0,
+      'UI.respFilter should skip 【險境還生】 on face-down arrive when not near death');
+    // On face-up arrive (文本), expose 【險境還生】
+    g2.transit = { faceUp: true };
+    assert.equal(FS.UI.respFilter({ type: 'respond', trig: { kind: 'arrive', actor: 2 }, key: false, options: [xjOpt] }).length, 1,
+      'UI.respFilter must expose 【險境還生】 on face-up arrive');
+    // On face-down arrive when near death (2 black), expose 【險境還生】
+    g2.transit = { faceUp: false };
+    g2.players[0].intel = [myBlk1, myBlk2];
+    assert.equal(FS.UI.respFilter({ type: 'respond', trig: { kind: 'arrive', actor: 2 }, key: false, options: [xjOpt] }).length, 1,
+      'UI.respFilter must expose 【險境還生】 on arrive when near death');
   }
 
   // 9C: Near-death 【燒毀】 on bounced self-arrive + P6 【燒毀】② card tracking across 【合謀】 swap

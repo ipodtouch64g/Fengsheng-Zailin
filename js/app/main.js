@@ -158,7 +158,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureTut() {
     if (S.Tut && !S.Tut._lazy) return Promise.resolve(S.Tut);
     if (!tutLoadP) {
-      var urls = (S.LAZY_URLS && S.LAZY_URLS.tut) || ['js/data/tutorial-lessons.js?v=r19', 'js/ui/tutorial.js?v=r19'];
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.tut) || ['js/data/tutorial-lessons.js?v=r20', 'js/ui/tutorial.js?v=r20'];
       tutLoadP = loadScriptSeq(urls)
         .then(function () { return S.Tut; })
         .catch(function (err) { tutLoadP = null; Main.error(err); throw err; });
@@ -169,7 +169,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureGuides() {
     if (S.Guide) return Promise.resolve(S.Guide);
     if (!guideLoadP) {
-      var urls = (S.LAZY_URLS && S.LAZY_URLS.guides) || ['js/data/guides.js?v=r19'];
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.guides) || ['js/data/guides.js?v=r20'];
       guideLoadP = loadScriptSeq(urls)
         .then(function () { return S.Guide; })
         .catch(function (err) { guideLoadP = null; Main.error(err); throw err; });
@@ -192,8 +192,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureHistory() {
     if (S.HistoryView && S.PromptExport) return Promise.resolve(S.HistoryView);
     if (!histLoadP) {
-      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.histCss) || 'css/history-theme.css?v=r19';
-      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.hist) || ['js/core/prompt-export.js?v=r19', 'js/ui/history-view.js?v=r19'];
+      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.histCss) || 'css/history-theme.css?v=r20';
+      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.hist) || ['js/core/prompt-export.js?v=r20', 'js/ui/history-view.js?v=r20'];
       histLoadP = Promise.all([loadStyleOnce(cssHref), ensureGuides()])
         .then(function () { return loadScriptSeq(jsUrls); })
         .then(function () { return S.HistoryView; })
@@ -208,8 +208,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureEndgameFx() {
     if (UI.playEndgameFx) return Promise.resolve(UI.playEndgameFx);
     if (!egLoadP) {
-      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.endgameCss) || 'css/endgame-fx.css?v=r19';
-      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.endgame) || ['js/vendor/gsap.min.js?v=r19', 'js/vendor/three-slim.min.js?v=r19', 'js/ui/endgame-fx.js?v=r19'];
+      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.endgameCss) || 'css/endgame-fx.css?v=r20';
+      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.endgame) || ['js/vendor/gsap.min.js?v=r20', 'js/vendor/three-slim.min.js?v=r20', 'js/ui/endgame-fx.js?v=r20'];
       egLoadP = loadStyleOnce(cssHref)
         .then(function () { return loadScriptSeq(jsUrls); })
         .then(function () { return UI.playEndgameFx; })
