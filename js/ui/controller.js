@@ -381,18 +381,24 @@ var FS = globalThis.FS || (globalThis.FS = {});
       UI.pending = null; UI.handState = null; UI.tgt = UI.tgtIntel = UI.tgtWhy = null;
       closeGridPick();
       UI.removeTransit(); UI.clearPlayed(); UI.clearPath(); UI.tags = {}; UI.says = {}; UI.buttons([]);
-      if (!UI.tut && UI.playEndgameFx && UI.fx > 0.15) {
+      if (!UI.tut && UI.fx > 0.15) {
         var preMask = {};
         g.players.forEach(function (pl) { if (pl.seat === UI.me || pl.revealed) preMask[pl.seat] = true; });
         UI._revealMask = preMask;
       }
       UI.renderAll();
+      if (!UI.tut && UI.fx > 0.15 && !UI.playEndgameFx && S.Main && S.Main.ensureEndgameFx) {
+        await S.Main.ensureEndgameFx();
+        if (UI.game !== g) return;
+      }
       if (!UI.tut && UI.playEndgameFx) {
         UI.prompt('');
         await UI.playEndgameFx(d.result, g);
         if (UI.game !== g) return;
         UI.prompt(esc(d.result.text), true);
       } else {
+        UI._revealMask = null;
+        UI.renderFrames();
         UI.prompt(esc(d.result.text), true);
         if (!UI.tut && S.Main.endMusic) S.Main.endMusic(d.result.winners.indexOf(UI.me) >= 0 ? 'win' : 'lose');   // 停背景音樂、播結算音效（平手算失敗）
         await UI.d(0.8);

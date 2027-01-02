@@ -1228,12 +1228,14 @@ class BrowserUIParityTests(unittest.TestCase):
                     return fn();
                   };
 
-                  // 1. Victory (軍情大捷) + click-to-skip mid-banner
+                  // 1. Victory (軍情大捷) + verify lazy GSAP 3 & Three.js WebGL2 canvas mounted + click-to-skip
                   const winRes = { winners: [0, 2], camp: 'jun', by: 0, reason: 'intel', text: '你 集滿三張軍情（藍色）情報，軍情陣營獲勝' };
                   g.result = winRes;
                   const pWin = FS.UI.ev.over({ result: winRes }, g);
-                  const winTitle = await waitFor(() => (document.querySelector('#endgame-fx .eg-title') || {}).textContent || '');
-                  const winHasRealImg = Boolean(document.querySelector('#endgame-fx .eg-emblem-wrap img[src*="emblem_jun"]'));
+                  const winTitle = await waitFor(() => (document.querySelector('#endgame-fx .eg-title') || {}).textContent || '', 4000);
+                  const hasGsapAndThree = Boolean(window.gsap && window.FSTHREE);
+                  const winHasGL = Boolean(document.querySelector('#endgame-fx canvas.eg-gl'));
+                  const winCharCount = document.querySelectorAll('#endgame-fx .eg-ch').length;
                   const egEl = document.getElementById('endgame-fx');
                   if (egEl) egEl.click();
                   await pWin;
@@ -1241,18 +1243,17 @@ class BrowserUIParityTests(unittest.TestCase):
                   const winCleaned = !document.getElementById('endgame-fx') && !document.getElementById('game').classList.contains('eg-noir') && !FS.UI._revealMask;
                   document.getElementById('modal').classList.add('hidden');
 
-                  // 2. Defeat (軍徽碎裂 + 火漆印章)
+                  // 2. Defeat (Voronoi 3D碎裂 + 3D浮雕火漆印章 + 行動失敗)
                   g.players.forEach(p => { p.revealed = false; });
                   const loseRes = { winners: [1, 3], camp: 'qian', by: 1, reason: 'intel', text: '夜鶯 集滿三張潛伏（紅色）情報，潛伏陣營獲勝' };
                   g.result = loseRes;
                   const pLose = FS.UI.ev.over({ result: loseRes }, g);
-                  const loseNoir = await waitFor(() => document.getElementById('game').classList.contains('eg-noir'));
-                  const loseSealStamped = await waitFor(() => Boolean(document.querySelector('#endgame-fx .eg-seal.stamp')), 3000);
-                  const loseTitle = (document.querySelector('#endgame-fx .eg-title') || {}).textContent || '';
+                  const loseNoir = await waitFor(() => document.getElementById('game').classList.contains('eg-noir'), 3000);
+                  const loseTitle = await waitFor(() => (document.querySelector('#endgame-fx .eg-title') || {}).textContent || '', 4000);
                   const egEl2 = document.getElementById('endgame-fx');
                   if (egEl2) egEl2.click();
                   await pLose;
-                  const loseCleaned = !document.getElementById('endgame-fx') && !document.getElementById('game').classList.contains('eg-noir') && document.getElementById('table').style.transform === '';
+                  const loseCleaned = !document.getElementById('endgame-fx') && !document.getElementById('game').classList.contains('eg-noir');
                   document.getElementById('modal').classList.add('hidden');
 
                   // 3. Agent Hijack Easter Egg (特工截胡奪勝)
@@ -1263,33 +1264,32 @@ class BrowserUIParityTests(unittest.TestCase):
                   const hijFakeTitle = await waitFor(() => {
                     const t = (document.querySelector('#endgame-fx .eg-title') || {}).textContent || '';
                     return t === '軍情大捷' ? t : '';
-                  });
+                  }, 3000);
                   const hijFinalTitle = await waitFor(() => {
                     const t = (document.querySelector('#endgame-fx .eg-title') || {}).textContent || '';
                     return t === '特工截胡奪勝' ? t : '';
-                  }, 3000);
-                  const hijHasTeImg = Boolean(document.querySelector('#endgame-fx .eg-emblem-wrap img[src*="emblem_te"]'));
+                  }, 4500);
                   const egEl3 = document.getElementById('endgame-fx');
                   if (egEl3) egEl3.click();
                   await pHij;
                   const hijCleaned = !document.getElementById('endgame-fx') && !document.getElementById('modal').classList.contains('hidden');
 
                   return {
-                    winTitle, winHasRealImg, winModalOpen, winCleaned,
-                    loseNoir, loseSealStamped, loseTitle, loseCleaned,
-                    hijFakeTitle, hijFinalTitle, hijHasTeImg, hijCleaned
+                    hasGsapAndThree, winHasGL, winCharCount, winTitle, winModalOpen, winCleaned,
+                    loseNoir, loseTitle, loseCleaned,
+                    hijFakeTitle, hijFinalTitle, hijCleaned
                   };
                 }""")
+                self.assertTrue(res["hasGsapAndThree"], f"{label}: GSAP 3 + slim Three.js must lazy-load cleanly: {res}")
+                self.assertTrue(res["winHasGL"] and res["winCharCount"] == 4, f"{label}: WebGL canvas + 4 staggered chars expected: {res}")
                 self.assertEqual(res["winTitle"], "軍情大捷", f"{label}: victory banner mismatch: {res}")
-                self.assertTrue(res["winHasRealImg"], f"{label}: victory must render real emblem_jun.webp: {res}")
                 self.assertTrue(res["winModalOpen"] and res["winCleaned"], f"{label}: click-to-skip must clean up and show result modal: {res}")
                 self.assertTrue(res["loseNoir"], f"{label}: defeat must enable noir filter: {res}")
-                self.assertTrue(res["loseSealStamped"], f"{label}: defeat must stamp crimson wax seal: {res}")
                 self.assertEqual(res["loseTitle"], "行動失敗", f"{label}: defeat banner mismatch: {res}")
-                self.assertTrue(res["loseCleaned"], f"{label}: defeat cleanup must clear noir/transform/overlay: {res}")
+                self.assertTrue(res["loseCleaned"], f"{label}: defeat cleanup must clear noir/overlay: {res}")
                 self.assertEqual(res["hijFakeTitle"], "軍情大捷", f"{label}: hijack must fake-out intercepted camp first: {res}")
                 self.assertEqual(res["hijFinalTitle"], "特工截胡奪勝", f"{label}: hijack must flip to 特工截胡奪勝: {res}")
-                self.assertTrue(res["hijHasTeImg"] and res["hijCleaned"], f"{label}: hijack must render real emblem_te.webp and clean up: {res}")
+                self.assertTrue(res["hijCleaned"], f"{label}: hijack must clean up and open result modal: {res}")
                 self.assertEqual(failed_http, [], f"{label}: HTTP errors: {failed_http}")
                 self.assertEqual(errors, [], f"{label}: Page errors: {errors}")
             finally:

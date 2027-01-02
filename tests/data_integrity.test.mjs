@@ -33,7 +33,7 @@ test('All modular JS files referenced by index.html exist and pass syntax valida
 
 test('All CSS stylesheets, apple-touch-icon, and --fsa0..--fsa22 asset files referenced exist on disk', () => {
   const cssLinks = [...modHtml.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/gi)].map((m) => m[1].split('?')[0]);
-  assert.equal(cssLinks.length, 6, 'Expected 6 modular CSS stylesheets');
+  assert.equal(cssLinks.length, 5, 'Expected 5 modular CSS stylesheets');
   for (const href of cssLinks) {
     assert.ok(fs.existsSync(path.join(REPO_ROOT, href)), `Missing stylesheet: ${href}`);
   }

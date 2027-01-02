@@ -40,6 +40,7 @@ export function extractScriptsFromHtml(html, baseDir = null) {
     let pm;
     while ((pm = preRe.exec(html)) !== null) {
       const rel = stripQ(pm[1]);
+      if (rel.startsWith('js/vendor/')) continue;
       lazy.push({ name: rel, code: fs.readFileSync(path.join(baseDir, rel), 'utf8') });
     }
   }

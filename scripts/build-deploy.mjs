@@ -323,12 +323,14 @@ const rawCssTotal = cssFiles.map((f) => fs.readFileSync(path.join(ROOT, f), 'utf
 const minAppCss = cssFiles.map((f) => minifyCss(fs.readFileSync(path.join(ROOT, f), 'utf8'))).join('\n');
 const rawHistCss = fs.readFileSync(path.join(ROOT, 'css/history-theme.css'), 'utf8');
 const minHistCss = minifyCss(rawHistCss);
+const rawEgCss = fs.readFileSync(path.join(ROOT, 'css/endgame-fx.css'), 'utf8');
+const minEgCss = minifyCss(rawEgCss);
 
 // Build JS bundles
 const rawViewportJs = fs.readFileSync(path.join(ROOT, 'js/viewport.js'), 'utf8');
 const minViewportJs = minifyJs(rawViewportJs, 'js/viewport.min.js');
 
-const lazyConfigPrefix = `var FS=globalThis.FS||(globalThis.FS={});FS.LAZY_URLS={guides:['js/guides.min.js${Q}'],tut:['js/tutorial.min.js${Q}'],hist:['js/history.min.js${Q}'],histCss:'css/history-theme.min.css${Q}'};\n`;
+const lazyConfigPrefix = `var FS=globalThis.FS||(globalThis.FS={});FS.LAZY_URLS={guides:['js/guides.min.js${Q}'],tut:['js/tutorial.min.js${Q}'],hist:['js/history.min.js${Q}'],histCss:'css/history-theme.min.css${Q}',endgame:['js/endgame-fx.min.js${Q}'],endgameCss:'css/endgame-fx.min.css${Q}'};\n`;
 const rawCoreJsTotal = coreScripts.map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
 const minAppJs = lazyConfigPrefix + coreScripts
   .map((f) => minifyJs(fs.readFileSync(path.join(ROOT, f), 'utf8'), f))
@@ -346,6 +348,14 @@ const minHistJs = ['js/core/prompt-export.js', 'js/ui/history-view.js']
   .join(';\n');
 new vm.Script(minHistJs, { filename: 'js/history.min.js' });
 
+// Vendor files (GSAP 3 + tree-shaken Three.js) are already pre-minified; concatenate directly + minify endgame-fx.js
+const minEgJs = [
+  fs.readFileSync(path.join(ROOT, 'js/vendor/gsap.min.js'), 'utf8').trim(),
+  fs.readFileSync(path.join(ROOT, 'js/vendor/three-slim.min.js'), 'utf8').trim(),
+  minifyJs(fs.readFileSync(path.join(ROOT, 'js/ui/endgame-fx.js'), 'utf8'), 'js/ui/endgame-fx.js')
+].join(';\n');
+new vm.Script(minEgJs, { filename: 'js/endgame-fx.min.js' });
+
 // Rewrite index.html to point to bundled/minified files
 let outHtml = rawHtml;
 outHtml = outHtml.replace(
@@ -353,7 +363,9 @@ outHtml = outHtml.replace(
   `<link rel="prefetch" as="script" href="js/guides.min.js${Q}">\n` +
   `<link rel="prefetch" as="script" href="js/tutorial.min.js${Q}">\n` +
   `<link rel="prefetch" as="style" href="css/history-theme.min.css${Q}">\n` +
-  `<link rel="prefetch" as="script" href="js/history.min.js${Q}">\n`
+  `<link rel="prefetch" as="script" href="js/history.min.js${Q}">\n` +
+  `<link rel="prefetch" as="style" href="css/endgame-fx.min.css${Q}">\n` +
+  `<link rel="prefetch" as="script" href="js/endgame-fx.min.js${Q}">\n`
 );
 outHtml = outHtml.replace(
   /(?:<link rel="stylesheet" href="css\/[^"]+">\n?)+/,
@@ -380,11 +392,13 @@ fs.writeFileSync(path.join(OUT_DIR, 'sw.js'), fs.readFileSync(path.join(ROOT, 's
 fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'), 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'css/app.min.css'), minAppCss, 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'css/history-theme.min.css'), minHistCss, 'utf8');
+fs.writeFileSync(path.join(OUT_DIR, 'css/endgame-fx.min.css'), minEgCss, 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'js/viewport.min.js'), minViewportJs, 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'js/app.min.js'), minAppJs, 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'js/guides.min.js'), minGuidesJs, 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'js/tutorial.min.js'), minTutJs, 'utf8');
 fs.writeFileSync(path.join(OUT_DIR, 'js/history.min.js'), minHistJs, 'utf8');
+fs.writeFileSync(path.join(OUT_DIR, 'js/endgame-fx.min.js'), minEgJs, 'utf8');
 
 // Sync static assets
 copyDir(path.join(ROOT, 'assets'), path.join(OUT_DIR, 'assets'));
@@ -398,4 +412,4 @@ console.log(`Built production web bundle (${VER}) -> ${OUT_DIR}`);
 console.log(`  Boot CSS/JS requests: ${cssFiles.length + 1 + coreScripts.length} -> 3 (app.min.css, viewport.min.js, app.min.js)`);
 console.log(`  Boot raw payload:     ${(rawBootBytes / 1024).toFixed(1)} KB -> ${(minBootBytes / 1024).toFixed(1)} KB (-${(((rawBootBytes - minBootBytes) / rawBootBytes) * 100).toFixed(1)}%)`);
 console.log(`  Boot Brotli payload:  ${(rawBootBr / 1024).toFixed(1)} KB -> ${(minBootBr / 1024).toFixed(1)} KB (-${(((rawBootBr - minBootBr) / rawBootBr) * 100).toFixed(1)}%)`);
-console.log(`  Lazy bundles:         guides.min.js (${(Buffer.byteLength(minGuidesJs) / 1024).toFixed(1)} KB), tutorial.min.js (${(Buffer.byteLength(minTutJs) / 1024).toFixed(1)} KB), history.min.js (${(Buffer.byteLength(minHistJs) / 1024).toFixed(1)} KB), history-theme.min.css (${(Buffer.byteLength(minHistCss) / 1024).toFixed(1)} KB)`);
+console.log(`  Lazy bundles:         guides.min.js (${(Buffer.byteLength(minGuidesJs) / 1024).toFixed(1)} KB), tutorial.min.js (${(Buffer.byteLength(minTutJs) / 1024).toFixed(1)} KB), history.min.js (${(Buffer.byteLength(minHistJs) / 1024).toFixed(1)} KB), endgame-fx.min.js (${(brotliLen(minEgJs) / 1024).toFixed(1)} KB br)`);

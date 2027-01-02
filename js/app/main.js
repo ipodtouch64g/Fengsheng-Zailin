@@ -158,7 +158,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureTut() {
     if (S.Tut && !S.Tut._lazy) return Promise.resolve(S.Tut);
     if (!tutLoadP) {
-      var urls = (S.LAZY_URLS && S.LAZY_URLS.tut) || ['js/data/tutorial-lessons.js?v=r18', 'js/ui/tutorial.js?v=r18'];
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.tut) || ['js/data/tutorial-lessons.js?v=r19', 'js/ui/tutorial.js?v=r19'];
       tutLoadP = loadScriptSeq(urls)
         .then(function () { return S.Tut; })
         .catch(function (err) { tutLoadP = null; Main.error(err); throw err; });
@@ -169,7 +169,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureGuides() {
     if (S.Guide) return Promise.resolve(S.Guide);
     if (!guideLoadP) {
-      var urls = (S.LAZY_URLS && S.LAZY_URLS.guides) || ['js/data/guides.js?v=r18'];
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.guides) || ['js/data/guides.js?v=r19'];
       guideLoadP = loadScriptSeq(urls)
         .then(function () { return S.Guide; })
         .catch(function (err) { guideLoadP = null; Main.error(err); throw err; });
@@ -177,10 +177,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
     return guideLoadP;
   }
   Main.ensureGuides = ensureGuides;
-  var histLoadP = null, histCssLoaded = false;
+  var loadedStyles = {};
   function loadStyleOnce(href) {
-    if (S.SINGLE || histCssLoaded) return Promise.resolve();
-    histCssLoaded = true;
+    if (S.SINGLE || loadedStyles[href]) return Promise.resolve();
+    loadedStyles[href] = true;
     return new Promise(function (resolve) {
       var lk = document.createElement('link');
       lk.rel = 'stylesheet'; lk.href = href;
@@ -188,11 +188,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
       document.head.appendChild(lk);
     });
   }
+  var histLoadP = null;
   function ensureHistory() {
     if (S.HistoryView && S.PromptExport) return Promise.resolve(S.HistoryView);
     if (!histLoadP) {
-      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.histCss) || 'css/history-theme.css?v=r18';
-      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.hist) || ['js/core/prompt-export.js?v=r18', 'js/ui/history-view.js?v=r18'];
+      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.histCss) || 'css/history-theme.css?v=r19';
+      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.hist) || ['js/core/prompt-export.js?v=r19', 'js/ui/history-view.js?v=r19'];
       histLoadP = Promise.all([loadStyleOnce(cssHref), ensureGuides()])
         .then(function () { return loadScriptSeq(jsUrls); })
         .then(function () { return S.HistoryView; })
@@ -203,6 +204,20 @@ var FS = globalThis.FS || (globalThis.FS = {});
   Main.openHistory = function (matchId) {
     return ensureHistory().then(function (HV) { return HV.open(matchId || null); });
   };
+  var egLoadP = null;
+  function ensureEndgameFx() {
+    if (UI.playEndgameFx) return Promise.resolve(UI.playEndgameFx);
+    if (!egLoadP) {
+      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.endgameCss) || 'css/endgame-fx.css?v=r19';
+      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.endgame) || ['js/vendor/gsap.min.js?v=r19', 'js/vendor/three-slim.min.js?v=r19', 'js/ui/endgame-fx.js?v=r19'];
+      egLoadP = loadStyleOnce(cssHref)
+        .then(function () { return loadScriptSeq(jsUrls); })
+        .then(function () { return UI.playEndgameFx; })
+        .catch(function (err) { egLoadP = null; return null; });
+    }
+    return egLoadP;
+  }
+  Main.ensureEndgameFx = ensureEndgameFx;
   if (!S.Tut) {
     S.Tut = {
       _lazy: true,
@@ -227,6 +242,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     show('game');
     UI.init(g, { humanSeat: 0 });
     Main.musicStart();
+    if (!S.SINGLE && !UI.playEndgameFx) setTimeout(function () { if (Main.game) ensureEndgameFx(); }, 1800);
     g.start().catch(Main.error);
   };
   Main.toMenu = function () { if (UI.clearEndgameFx) UI.clearEndgameFx(); if (S.Tut) S.Tut.stop(); if (S.HistoryView) S.HistoryView.close(); if (UI.closeCampHint) UI.closeCampHint(); UI.game = null; Main.game = null; stopBgm(); $('modal').classList.add('hidden'); show('menu'); };
