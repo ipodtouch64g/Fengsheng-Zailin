@@ -1159,6 +1159,30 @@ class BrowserUIParityTests(unittest.TestCase):
               await FS.UI.ev.gain({ seat: 0, cards: [h1, h2], why: '血染' });
               const feedText = (FS.UI.feedEl() || {}).textContent || '';
 
+              // r20: encrypted black intel padlock (.st.k.has-lock/.all-lock + .chip.lock SVG), revealed status (身分已翻), & 貝雷帽 guide note
+              const lockedBlk = FS.Cards.find(c => c.color === 'black' && c.lock);
+              g.players[0].role = 'beileimao';
+              g.players[0].revealed = false;
+              g.players[0].intel = [lockedBlk];
+              FS.UI.updateFrame(g.players[0]);
+              const stK = document.querySelector('#me .pf.mine .st.k');
+              const r20AllLock = stK.classList.contains('has-lock') && stK.classList.contains('all-lock') && stK.title.includes('已加密，無法燒毀');
+              const chipLockEl = document.querySelector('#me .me-slots .chip.black.lock');
+              const chipLockBg = chipLockEl ? getComputedStyle(chipLockEl, '::after').backgroundImage : '';
+              const r20ChipSvg = chipLockBg.includes('svg+xml');
+              g.players[0].intel = [lockedBlk, blkA];
+              g.players[0].revealed = true;
+              FS.UI.updateFrame(g.players[0]);
+              const r20MixedLock = stK.classList.contains('has-lock') && !stK.classList.contains('all-lock') && stK.classList.contains('warn');
+              const msEl = document.querySelector('#me .me-status');
+              const r20Revealed = msEl.classList.contains('revealed') && msEl.textContent.trim() === '身分已翻';
+              await FS.Main.ensureGuides();
+              FS.UI.openGuide('beileimao');
+              const guideText = (document.getElementById('guide') || {}).textContent || '';
+              const r20GuideNote = guideText.includes('發動條件：自己面前須存有至少一張「未加密」假情報');
+              const gClose = document.querySelector('#guide .gclose');
+              if (gClose) gClose.click();
+
               return {
                 discardIntelRendered,
                 discAnsLen: discAns.length,
@@ -1168,7 +1192,12 @@ class BrowserUIParityTests(unittest.TestCase):
                 shownOnZyCount: shownOnZy.length,
                 tgtWhyCleared,
                 hasSecondLine,
-                gainShowsBothCards: feedText.includes(FS.NAMES[h1.name]) && feedText.includes(FS.NAMES[h2.name])
+                gainShowsBothCards: feedText.includes(FS.NAMES[h1.name]) && feedText.includes(FS.NAMES[h2.name]),
+                r20AllLock,
+                r20ChipSvg,
+                r20MixedLock,
+                r20Revealed,
+                r20GuideNote
               };
             }""")
             self.assertEqual(res["discardIntelRendered"], 0, "老鬼 discard must NEVER render intel cards in #hand (P0-8)")
@@ -1180,14 +1209,130 @@ class BrowserUIParityTests(unittest.TestCase):
             self.assertTrue(res["tgtWhyCleared"], "UI.tgtWhy must clear on UI.done() (P1-9)")
             self.assertTrue(res["hasSecondLine"], "鋼鐵特工 target2 must draw second targeting arrow (P2-11)")
             self.assertTrue(res["gainShowsBothCards"], "UI.ev.gain toast must list all gained cards (P2-11)")
+            self.assertTrue(res["r20AllLock"], "st.k must show .has-lock/.all-lock and tooltip when all black intel are encrypted (r20)")
+            self.assertTrue(res["r20ChipSvg"], ".chip.lock::after must render antique-brass SVG padlock (r20)")
+            self.assertTrue(res["r20MixedLock"], "st.k must show .has-lock + .warn without .all-lock on 1 locked + 1 normal black intel (r20)")
+            self.assertTrue(res["r20Revealed"], "#me .me-status must show .revealed + 身分已翻 when identity is revealed (r20)")
+            self.assertTrue(res["r20GuideNote"], "貝雷帽 role guide must render non-destructive activation condition note (r20)")
             self.assertEqual(failed_http, [], f"HTTP errors: {failed_http}")
             self.assertEqual(errors, [], f"Page errors: {errors}")
         finally:
             ctx.close()
 
+    def test_13_endgame_cinematic_fx(self):
+        # Verify endgame cinematic (Plan 3 cascade flip + Plan 1 real emblem burst/shatter + hijack slash + skip cleanup) on Desktop & iPad
+        cases = [
+            ("desktop", {"width": 1440, "height": 900}, False, None),
+            ("ipad", {"width": 1180, "height": 820}, True, "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"),
+        ]
+        for label, vp, is_touch, ua in cases:
+            kw = {"viewport": vp, "has_touch": is_touch}
+            if ua:
+                kw["user_agent"] = ua
+            ctx = self.browser.new_context(**kw)
+            page = ctx.new_page()
+            errors = []
+            failed_http = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("response", lambda r: failed_http.append((r.status, r.url)) if r.status >= 400 else None)
+            try:
+                page.goto(f"{self.base_url}/index.html", wait_until="networkidle")
+                res = page.evaluate("""async () => {
+                  const g = new FS.Game({ players: 5, markers: true, roles: true, agents: true, humanSeat: 0, startSeat: 0 });
+                  g.setup();
+                  g.players[0].identity = 'jun'; g.players[0].role = 'qibai';
+                  g.players[1].identity = 'qian'; g.players[1].role = 'daofeng';
+                  g.players[2].identity = 'jun'; g.players[2].role = 'laojin';
+                  g.players[3].identity = 'qian'; g.players[3].role = 'huangque';
+                  g.players[4].identity = 'te'; g.players[4].role = 'yidianyuan';
+                  g.players.forEach(p => { p.ctrl = p.human ? FS.UI.controller : FS.AI.controller; p.revealed = false; });
+                  FS.Main.game = g;
+                  FS.Main.show('game');
+                  FS.UI.init(g, { humanSeat: 0 });
+                  FS.UI.fx = 0.28;   // Speed up slightly while keeping full animation path active (> 0.15)
+                  await new Promise(r => setTimeout(r, 120));
+
+                  const waitFor = async (fn, lim = 2500) => {
+                    const t0 = performance.now();
+                    while (performance.now() - t0 < lim) {
+                      const v = fn();
+                      if (v) return v;
+                      await new Promise(r => setTimeout(r, 30));
+                    }
+                    return fn();
+                  };
+
+                  // 1. Victory (軍情大捷) + verify lazy GSAP 3 & Three.js WebGL2 canvas mounted + click-to-skip
+                  const winRes = { winners: [0, 2], camp: 'jun', by: 0, reason: 'intel', text: '你 集滿三張軍情（藍色）情報，軍情陣營獲勝' };
+                  g.result = winRes;
+                  const pWin = FS.UI.ev.over({ result: winRes }, g);
+                  const winTitle = await waitFor(() => (document.querySelector('#endgame-fx .eg-title') || {}).textContent || '', 4000);
+                  const hasGsapAndThree = Boolean(window.gsap && window.FSTHREE);
+                  const winHasGL = Boolean(document.querySelector('#endgame-fx canvas.eg-gl'));
+                  const winCharCount = document.querySelectorAll('#endgame-fx .eg-ch').length;
+                  const egEl = document.getElementById('endgame-fx');
+                  if (egEl) egEl.click();
+                  await pWin;
+                  const winModalOpen = !document.getElementById('modal').classList.contains('hidden');
+                  const winCleaned = !document.getElementById('endgame-fx') && !document.getElementById('game').classList.contains('eg-noir') && !FS.UI._revealMask;
+                  document.getElementById('modal').classList.add('hidden');
+
+                  // 2. Defeat (Voronoi 3D碎裂 + 3D浮雕火漆印章 + 行動失敗)
+                  g.players.forEach(p => { p.revealed = false; });
+                  const loseRes = { winners: [1, 3], camp: 'qian', by: 1, reason: 'intel', text: '夜鶯 集滿三張潛伏（紅色）情報，潛伏陣營獲勝' };
+                  g.result = loseRes;
+                  const pLose = FS.UI.ev.over({ result: loseRes }, g);
+                  const loseNoir = await waitFor(() => document.getElementById('game').classList.contains('eg-noir'), 3000);
+                  const loseTitle = await waitFor(() => (document.querySelector('#endgame-fx .eg-title') || {}).textContent || '', 4000);
+                  const egEl2 = document.getElementById('endgame-fx');
+                  if (egEl2) egEl2.click();
+                  await pLose;
+                  const loseCleaned = !document.getElementById('endgame-fx') && !document.getElementById('game').classList.contains('eg-noir');
+                  document.getElementById('modal').classList.add('hidden');
+
+                  // 3. Agent Hijack Easter Egg (特工截胡奪勝)
+                  g.players.forEach(p => { p.revealed = false; });
+                  const hijRes = { winners: [4], camp: 'te', by: 4, reason: 'mission', text: '赤狐 完成機密任務（你 的宣勝因此失敗），特工獲勝' };
+                  g.result = hijRes;
+                  const pHij = FS.UI.ev.over({ result: hijRes }, g);
+                  const hijFakeTitle = await waitFor(() => {
+                    const t = (document.querySelector('#endgame-fx .eg-title') || {}).textContent || '';
+                    return t === '軍情大捷' ? t : '';
+                  }, 3000);
+                  const hijFinalTitle = await waitFor(() => {
+                    const t = (document.querySelector('#endgame-fx .eg-title') || {}).textContent || '';
+                    return t === '特工截胡奪勝' ? t : '';
+                  }, 4500);
+                  const egEl3 = document.getElementById('endgame-fx');
+                  if (egEl3) egEl3.click();
+                  await pHij;
+                  const hijCleaned = !document.getElementById('endgame-fx') && !document.getElementById('modal').classList.contains('hidden');
+
+                  return {
+                    hasGsapAndThree, winHasGL, winCharCount, winTitle, winModalOpen, winCleaned,
+                    loseNoir, loseTitle, loseCleaned,
+                    hijFakeTitle, hijFinalTitle, hijCleaned
+                  };
+                }""")
+                self.assertTrue(res["hasGsapAndThree"], f"{label}: GSAP 3 + slim Three.js must lazy-load cleanly: {res}")
+                self.assertTrue(res["winHasGL"] and res["winCharCount"] == 4, f"{label}: WebGL canvas + 4 staggered chars expected: {res}")
+                self.assertEqual(res["winTitle"], "軍情大捷", f"{label}: victory banner mismatch: {res}")
+                self.assertTrue(res["winModalOpen"] and res["winCleaned"], f"{label}: click-to-skip must clean up and show result modal: {res}")
+                self.assertTrue(res["loseNoir"], f"{label}: defeat must enable noir filter: {res}")
+                self.assertEqual(res["loseTitle"], "行動失敗", f"{label}: defeat banner mismatch: {res}")
+                self.assertTrue(res["loseCleaned"], f"{label}: defeat cleanup must clear noir/overlay: {res}")
+                self.assertEqual(res["hijFakeTitle"], "軍情大捷", f"{label}: hijack must fake-out intercepted camp first: {res}")
+                self.assertEqual(res["hijFinalTitle"], "特工截胡奪勝", f"{label}: hijack must flip to 特工截胡奪勝: {res}")
+                self.assertTrue(res["hijCleaned"], f"{label}: hijack must clean up and open result modal: {res}")
+                self.assertEqual(failed_http, [], f"{label}: HTTP errors: {failed_http}")
+                self.assertEqual(errors, [], f"{label}: Page errors: {errors}")
+            finally:
+                ctx.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
 
 
 

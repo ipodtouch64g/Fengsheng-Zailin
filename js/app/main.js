@@ -111,6 +111,13 @@ var FS = globalThis.FS || (globalThis.FS = {});
     clearTimeout(actxTimer);
     actxTimer = setTimeout(function () { if (actx && actx.state === 'running' && actx.suspend) actx.suspend().catch(function () {}); }, 2800);
   }
+  Main.stopBgm = stopBgm;
+  Main.sfxVol = function () { return set.mute ? 0 : Math.max(0, Math.min(1, +set.vol || 0)); };
+  Main.audioCtx = audioCtx;
+  Main.suspendAudioLater = function (ms) {
+    clearTimeout(actxTimer);
+    actxTimer = setTimeout(function () { if (actx && actx.state === 'running' && actx.suspend) actx.suspend().catch(function () {}); }, ms || 2800);
+  };
   Main.musicStart = function () { primeSfx(); if (UI.primeVoice && +set.voice > 0) UI.primeVoice(); stopBgm(); tryPlay(); };   // 進牌桌（開局、再來一局、教學關）：從頭播
   Main.endMusic = function (kind) { stopBgm(); stinger(kind); };       // 遊戲結束：停背景音樂，播一次結算音效
 
@@ -151,7 +158,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureTut() {
     if (S.Tut && !S.Tut._lazy) return Promise.resolve(S.Tut);
     if (!tutLoadP) {
-      var urls = (S.LAZY_URLS && S.LAZY_URLS.tut) || ['js/data/tutorial-lessons.js?v=r17', 'js/ui/tutorial.js?v=r17'];
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.tut) || ['js/data/tutorial-lessons.js?v=r20', 'js/ui/tutorial.js?v=r20'];
       tutLoadP = loadScriptSeq(urls)
         .then(function () { return S.Tut; })
         .catch(function (err) { tutLoadP = null; Main.error(err); throw err; });
@@ -162,7 +169,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function ensureGuides() {
     if (S.Guide) return Promise.resolve(S.Guide);
     if (!guideLoadP) {
-      var urls = (S.LAZY_URLS && S.LAZY_URLS.guides) || ['js/data/guides.js?v=r17'];
+      var urls = (S.LAZY_URLS && S.LAZY_URLS.guides) || ['js/data/guides.js?v=r20'];
       guideLoadP = loadScriptSeq(urls)
         .then(function () { return S.Guide; })
         .catch(function (err) { guideLoadP = null; Main.error(err); throw err; });
@@ -170,10 +177,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
     return guideLoadP;
   }
   Main.ensureGuides = ensureGuides;
-  var histLoadP = null, histCssLoaded = false;
+  var loadedStyles = {};
   function loadStyleOnce(href) {
-    if (S.SINGLE || histCssLoaded) return Promise.resolve();
-    histCssLoaded = true;
+    if (S.SINGLE || loadedStyles[href]) return Promise.resolve();
+    loadedStyles[href] = true;
     return new Promise(function (resolve) {
       var lk = document.createElement('link');
       lk.rel = 'stylesheet'; lk.href = href;
@@ -181,11 +188,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
       document.head.appendChild(lk);
     });
   }
+  var histLoadP = null;
   function ensureHistory() {
     if (S.HistoryView && S.PromptExport) return Promise.resolve(S.HistoryView);
     if (!histLoadP) {
-      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.histCss) || 'css/history-theme.css?v=r17';
-      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.hist) || ['js/core/prompt-export.js?v=r17', 'js/ui/history-view.js?v=r17'];
+      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.histCss) || 'css/history-theme.css?v=r20';
+      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.hist) || ['js/core/prompt-export.js?v=r20', 'js/ui/history-view.js?v=r20'];
       histLoadP = Promise.all([loadStyleOnce(cssHref), ensureGuides()])
         .then(function () { return loadScriptSeq(jsUrls); })
         .then(function () { return S.HistoryView; })
@@ -196,6 +204,20 @@ var FS = globalThis.FS || (globalThis.FS = {});
   Main.openHistory = function (matchId) {
     return ensureHistory().then(function (HV) { return HV.open(matchId || null); });
   };
+  var egLoadP = null;
+  function ensureEndgameFx() {
+    if (UI.playEndgameFx) return Promise.resolve(UI.playEndgameFx);
+    if (!egLoadP) {
+      var cssHref = (S.LAZY_URLS && S.LAZY_URLS.endgameCss) || 'css/endgame-fx.css?v=r20';
+      var jsUrls = (S.LAZY_URLS && S.LAZY_URLS.endgame) || ['js/vendor/gsap.min.js?v=r20', 'js/vendor/three-slim.min.js?v=r20', 'js/ui/endgame-fx.js?v=r20'];
+      egLoadP = loadStyleOnce(cssHref)
+        .then(function () { return loadScriptSeq(jsUrls); })
+        .then(function () { return UI.playEndgameFx; })
+        .catch(function (err) { egLoadP = null; return null; });
+    }
+    return egLoadP;
+  }
+  Main.ensureEndgameFx = ensureEndgameFx;
   if (!S.Tut) {
     S.Tut = {
       _lazy: true,
@@ -208,6 +230,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   }
 
   Main.start = function (over) {
+    if (UI.clearEndgameFx) UI.clearEndgameFx();
     $('modal').classList.add('hidden');
     if (S.HistoryView) S.HistoryView.close();
     var g = new S.Game({ players: (over && over.players) || +set.players, markers: !!+set.markers, roles: !!+set.roles, agents: agentsOn(), humanSeat: 0, startSeat: set.start });
@@ -219,9 +242,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
     show('game');
     UI.init(g, { humanSeat: 0 });
     Main.musicStart();
+    if (!S.SINGLE && !UI.playEndgameFx) setTimeout(function () { if (Main.game) ensureEndgameFx(); }, 1800);
     g.start().catch(Main.error);
   };
-  Main.toMenu = function () { if (S.Tut) S.Tut.stop(); if (S.HistoryView) S.HistoryView.close(); if (UI.closeCampHint) UI.closeCampHint(); UI.game = null; Main.game = null; stopBgm(); $('modal').classList.add('hidden'); show('menu'); };
+  Main.toMenu = function () { if (UI.clearEndgameFx) UI.clearEndgameFx(); if (S.Tut) S.Tut.stop(); if (S.HistoryView) S.HistoryView.close(); if (UI.closeCampHint) UI.closeCampHint(); UI.game = null; Main.game = null; stopBgm(); $('modal').classList.add('hidden'); show('menu'); };
   Main.show = show;
   Main.error = function (e) {
     console.error(e);

@@ -1,0 +1,334 @@
+/* 風聲再臨・AAA 終局電影級過場樣式（GSAP 3 × Three.js WebGL2 PBR 3D × GLSL）
+   100% 延續 1940s 民國諜報 Art Deco 語彙（深松綠漆面／雙線古銅金／鎏金襯線書法／影院遮幅），
+   全數由 GSAP timeline 驅動一次性 GPU 合成動畫，結束即釋放（平時耗電 0%）。 */
+
+/* 勝利座位的陣營光暈與敗方退場 */
+#game .pf.eg-win-glow .av {
+  border-color: #ffe6a3 !important;
+  box-shadow: 0 0 0 3px var(--eg-glow, #e7c068), 0 0 32px 8px var(--eg-glow, #e7c068dd) !important;
+  transition: box-shadow .5s ease, border-color .5s ease;
+}
+#game .pf.mine.eg-win-glow {
+  filter: drop-shadow(0 0 22px var(--eg-glow, #e7c068dd));
+}
+#game .pf.eg-lose-dim {
+  opacity: .36;
+  filter: grayscale(.82) brightness(.72);
+  transition: opacity .55s ease, filter .55s ease;
+}
+
+/* 落敗黑色電影退色：只退色牌桌與周圍，WebGL 3D 碎裂熔岩與血紅火漆大印維持濃烈紅金對比 */
+#game.eg-noir #table,
+#game.eg-noir #dash,
+#game.eg-noir #side,
+#game.eg-noir #topbar {
+  filter: saturate(.18) contrast(1.12) brightness(.66);
+  transition: filter .75s ease;
+}
+#game.eg-noir .pf.eg-win-glow {
+  filter: saturate(.95) brightness(1.06);
+}
+
+/* 截胡凍結反白冷色濾鏡（斬擊前瞬間） */
+#game.eg-freeze #table,
+#game.eg-freeze #dash,
+#game.eg-freeze #side,
+#game.eg-freeze #topbar {
+  filter: saturate(.15) contrast(1.22) brightness(.55) hue-rotate(140deg);
+  transition: filter .22s ease;
+}
+
+/* 終局主舞台覆層（於牌桌與操作列之上、結算 #modal 之下） */
+#endgame-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 160;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  perspective: 1200px;
+}
+
+/* 影院級上下寬銀幕遮幅（附極細古銅內線） */
+#endgame-fx .eg-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 46px;
+  z-index: 10;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(4, 8, 7, .96), rgba(7, 13, 11, .92));
+  will-change: transform;
+}
+#endgame-fx .eg-bar-top {
+  top: 0;
+  border-bottom: 1px solid rgba(214, 181, 112, .45);
+  transform: translateY(-100%);
+}
+#endgame-fx .eg-bar-bot {
+  bottom: 0;
+  border-top: 1px solid rgba(214, 181, 112, .45);
+  transform: translateY(100%);
+}
+
+/* 電影暗幕暈影 */
+#endgame-fx .eg-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse 66% 62% at var(--eg-cx, 50%) var(--eg-cy, 44%), transparent 12%, rgba(3, 9, 7, .88) 86%);
+  will-change: opacity;
+}
+#endgame-fx .eg-vignette.lose {
+  background: radial-gradient(ellipse 64% 60% at var(--eg-cx, 50%) var(--eg-cy, 44%), rgba(56, 8, 12, .22) 10%, rgba(12, 2, 4, .92) 86%);
+}
+
+/* Three.js WebGL2 PBR 3D＋GLSL 全屏特效層 */
+#endgame-fx .eg-gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+  display: block;
+}
+
+/* 無 WebGL 環境時的優雅 2D 實圖軍徽降級槽（有 WebGL 時維持隱藏） */
+#endgame-fx .eg-fallback-emblem {
+  position: absolute;
+  left: var(--eg-cx, 50%);
+  top: var(--eg-ey, 40%);
+  width: 280px;
+  height: 280px;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#endgame-fx .eg-fallback-emblem img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 16px 32px rgba(0, 0, 0, .82));
+}
+
+/* 變形寬銀幕光斑（Anamorphic Horizontal Lens Flare） */
+#endgame-fx .eg-flare {
+  position: absolute;
+  left: var(--eg-cx, 50%);
+  top: var(--eg-ey, 40%);
+  width: 1360px;
+  height: 14px;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) scaleX(.15);
+  background: radial-gradient(ellipse 50% 50% at 50% 50%,
+    rgba(255, 252, 240, 1) 0%,
+    var(--eg-flare-col, rgba(130, 205, 255, .85)) 26%,
+    rgba(255, 224, 150, .35) 58%,
+    transparent 100%);
+  filter: blur(1.5px);
+  mix-blend-mode: screen;
+  will-change: transform, opacity;
+}
+#endgame-fx .eg-flare::after {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%);
+  background: linear-gradient(90deg, transparent, #ffffff 42%, #ffffff 58%, transparent);
+}
+
+/* 衝擊瞬間光學閃白層（Hit-Stop 釋放） */
+#endgame-fx .eg-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at var(--eg-cx, 50%) var(--eg-ey, 40%),
+    rgba(255, 252, 240, .96) 0%,
+    var(--eg-flash-col, rgba(255, 224, 158, .55)) 38%,
+    rgba(255, 255, 255, 0) 78%);
+  mix-blend-mode: screen;
+  will-change: opacity;
+}
+
+/* 1940s Art Deco 雙銅線鎏金宣言橫幅（GSAP 逐字展開） */
+#endgame-fx .eg-banner {
+  position: absolute;
+  left: var(--eg-cx, 50%);
+  top: var(--eg-by, 56%);
+  z-index: 8;
+  min-width: 560px;
+  max-width: 860px;
+  padding: 18px 68px 20px;
+  text-align: center;
+  transform: translate(-50%, 0);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+#endgame-fx .eg-banner-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  clip-path: polygon(30px 0%, calc(100% - 30px) 0%, 100% 50%, calc(100% - 30px) 100%, 30px 100%, 0% 50%);
+  background: linear-gradient(90deg, rgba(10, 24, 20, .06) 0%, rgba(11, 29, 24, .95) 13%, rgba(11, 29, 24, .95) 87%, rgba(10, 24, 20, .06) 100%);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .82);
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+#endgame-fx .eg-banner.jun  .eg-banner-bg { background: linear-gradient(90deg, rgba(10, 30, 52, .06) 0%, rgba(10, 31, 54, .96) 13%, rgba(10, 31, 54, .96) 87%, rgba(10, 30, 52, .06) 100%); }
+#endgame-fx .eg-banner.qian .eg-banner-bg { background: linear-gradient(90deg, rgba(54, 11, 16, .06) 0%, rgba(62, 12, 19, .96) 13%, rgba(62, 12, 19, .96) 87%, rgba(54, 11, 16, .06) 100%); }
+#endgame-fx .eg-banner.te   .eg-banner-bg { background: linear-gradient(90deg, rgba(9, 40, 25, .06) 0%, rgba(10, 48, 30, .96) 13%, rgba(10, 48, 30, .96) 87%, rgba(9, 40, 25, .06) 100%); }
+#endgame-fx .eg-banner.lose .eg-banner-bg { background: linear-gradient(90deg, rgba(30, 8, 10, .06) 0%, rgba(34, 8, 11, .97) 13%, rgba(34, 8, 11, .97) 87%, rgba(30, 8, 10, .06) 100%); }
+
+/* 橫幅上下雙銅金細線（由中心向左右展開） */
+#endgame-fx .eg-rule {
+  position: absolute;
+  left: 26px;
+  right: 26px;
+  height: 2.5px;
+  z-index: 2;
+  background: linear-gradient(90deg, transparent 0%, var(--eg-rule-col, #e8c778) 18%, #fff4cf 50%, var(--eg-rule-col, #e8c778) 82%, transparent 100%);
+  transform: scaleX(0);
+  will-change: transform;
+}
+#endgame-fx .eg-rule-top { top: 0; }
+#endgame-fx .eg-rule-bot { bottom: 0; }
+#endgame-fx .eg-banner.jun  { --eg-rule-col: #7cc0ff; }
+#endgame-fx .eg-banner.qian { --eg-rule-col: #f0956f; }
+#endgame-fx .eg-banner.te   { --eg-rule-col: #6ee9a6; }
+#endgame-fx .eg-banner.lose { --eg-rule-col: #d45158; }
+
+/* 橫幅金屬掃光層 */
+#endgame-fx .eg-sheen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -45%;
+  width: 38%;
+  z-index: 3;
+  background: linear-gradient(108deg, transparent 0%, rgba(255, 247, 218, .55) 48%, transparent 100%);
+  pointer-events: none;
+  will-change: transform;
+}
+
+#endgame-fx .eg-title-row {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+#endgame-fx .eg-orn {
+  width: 34px;
+  height: 12px;
+  flex: none;
+  opacity: 0;
+}
+#endgame-fx .eg-title {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+  font-family: "Noto Serif TC", "Songti TC", "PMingLiU", Georgia, serif;
+  font-size: 62px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+#endgame-fx .eg-ch {
+  display: inline-block;
+  background: linear-gradient(180deg, #fff9e4 0%, #f3d487 48%, #b98232 94%, #7a4f16 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .86));
+  will-change: transform, opacity;
+}
+#endgame-fx .eg-banner.lose .eg-ch {
+  background: linear-gradient(180deg, #ffe0dc 0%, #e66d72 52%, #9a2228 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+#endgame-fx .eg-sub {
+  position: relative;
+  z-index: 4;
+  margin-top: 8px;
+  font-size: 21px;
+  font-weight: 700;
+  color: #f0e3c2;
+  letter-spacing: 1.6px;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, .92);
+  line-height: 1.38;
+  opacity: 0;
+}
+
+/* 截胡喊話條（動態定位於截胡者座位旁） */
+#endgame-fx .eg-callout {
+  position: absolute;
+  z-index: 11;
+  max-width: 560px;
+  padding: 13px 24px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #0a2618, #164b31);
+  border: 2px solid #72ebb0;
+  box-shadow: inset 0 0 0 1px rgba(196, 255, 224, .38), 0 10px 32px rgba(0, 0, 0, .86), 0 0 28px rgba(69, 226, 147, .5);
+  color: #ebfff4;
+  font-family: "Noto Serif TC", "Songti TC", serif;
+  font-size: 25px;
+  font-weight: 900;
+  letter-spacing: 1.6px;
+  line-height: 1.35;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.82);
+  pointer-events: none;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+#endgame-fx .eg-callout.gold {
+  background: linear-gradient(135deg, #2b1c0a, #4d3212);
+  border-color: #f2d282;
+  box-shadow: inset 0 0 0 1px rgba(255, 240, 190, .38), 0 10px 32px rgba(0, 0, 0, .86), 0 0 28px rgba(235, 195, 98, .5);
+  color: #fff6db;
+}
+
+/* 右下角跳過提示（高於遮幅且遵守安全區） */
+#endgame-fx .eg-skip {
+  position: absolute;
+  right: calc(24px + var(--safe-r, 0px));
+  bottom: calc(10px + var(--safe-b, 0px));
+  z-index: 12;
+  padding: 5px 14px;
+  border-radius: 2px;
+  border: 1px solid rgba(206, 177, 118, .48);
+  background: rgba(8, 17, 14, .82);
+  color: #e4d1a8;
+  font-size: 16px;
+  letter-spacing: 1px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* 手機／平板觸控模式尺寸微調 */
+html.mob #endgame-fx .eg-bar { height: 34px; }
+html.mob #endgame-fx .eg-fallback-emblem { width: 224px; height: 224px; }
+html.mob #endgame-fx .eg-flare { width: 1020px; }
+html.mob #endgame-fx .eg-banner { min-width: 450px; max-width: 740px; padding: 14px 50px 16px; }
+html.mob #endgame-fx .eg-title { font-size: 48px; gap: 9px; }
+html.mob #endgame-fx .eg-sub { font-size: 19px; }
+html.mob #endgame-fx .eg-callout { font-size: 21px; padding: 10px 18px; }
+html.mob #endgame-fx .eg-skip { font-size: 16px; bottom: calc(6px + var(--safe-b, 0px)); }

@@ -1630,7 +1630,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   };
   def('xianjing', {
     main: xianjingMain,
-    resp: { when: ['received', 'announce', 'accept', 'return', 'skill'], can: function (g, q) { return xianjingMain.can(g, q); }, pay: xianjingMain.pay, resolve: function (g, q) { return xianjingMain.resolve(g, q); } },
+    resp: { when: ['received', 'announce', 'accept', 'return', 'skill', 'use', 'arrive'], can: function (g, q) { return xianjingMain.can(g, q); }, pay: xianjingMain.pay, resolve: function (g, q) { return xianjingMain.resolve(g, q); } },
     arrive: xianjingArrive,
     ai: {
       main: function (g, me) { return g.counts(me).black >= 2; },

@@ -378,13 +378,32 @@ var FS = globalThis.FS || (globalThis.FS = {});
       await UI.toast('<span class="tl">' + N(d.seat) + ' 死亡</span><br>身分：' + (d.identity ? S.CAMP[d.identity] : '不公開（城府）') + (d.killer != null ? '<br>被 ' + N(d.killer) + ' 親手殺死' : ''), 2.2);
     },
     over: async function (d, g) {
-      if (!UI.tut && S.Main.endMusic) S.Main.endMusic(d.result.winners.indexOf(UI.me) >= 0 ? 'win' : 'lose');   // 停背景音樂、播結算音效（平手算失敗）
       UI.pending = null; UI.handState = null; UI.tgt = UI.tgtIntel = UI.tgtWhy = null;
       closeGridPick();
-      UI.removeTransit(); UI.clearPlayed(); UI.clearPath(); UI.tags = {}; UI.says = {}; UI.buttons([]); UI.renderAll();
-      UI.prompt(esc(d.result.text), true);
-      await UI.d(0.8);
-      if (!UI.tut) UI.showResult(d.result);   // 教學關：過關畫面由教學自己顯示
+      UI.removeTransit(); UI.clearPlayed(); UI.clearPath(); UI.tags = {}; UI.says = {}; UI.buttons([]);
+      if (!UI.tut && UI.fx > 0.15) {
+        var preMask = {};
+        g.players.forEach(function (pl) { if (pl.seat === UI.me || pl.revealed) preMask[pl.seat] = true; });
+        UI._revealMask = preMask;
+      }
+      UI.renderAll();
+      if (!UI.tut && UI.fx > 0.15 && !UI.playEndgameFx && S.Main && S.Main.ensureEndgameFx) {
+        await S.Main.ensureEndgameFx();
+        if (UI.game !== g) return;
+      }
+      if (!UI.tut && UI.playEndgameFx) {
+        UI.prompt('');
+        await UI.playEndgameFx(d.result, g);
+        if (UI.game !== g) return;
+        UI.prompt(esc(d.result.text), true);
+      } else {
+        UI._revealMask = null;
+        UI.renderFrames();
+        UI.prompt(esc(d.result.text), true);
+        if (!UI.tut && S.Main.endMusic) S.Main.endMusic(d.result.winners.indexOf(UI.me) >= 0 ? 'win' : 'lose');   // 停背景音樂、播結算音效（平手算失敗）
+        await UI.d(0.8);
+      }
+      if (!UI.tut && UI.game === g) UI.showResult(d.result);   // 教學關：過關畫面由教學自己顯示
     }
   };
 
@@ -475,7 +494,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
     var showOpt = function (o) {
       // 暗殺：有人用牌、發動技能時，只在回合玩家已有兩張假情報（一擊致命）時才問，免得每張牌都跳詢問
       if (o.skill === 'ansha' && (trig.kind === 'use' || trig.kind === 'skill')) { var T0 = g.players[g.turn.seat]; return g.counts(T0).black >= 2; }
-      if (o.skill === 'xianjing') return anshaOnMe || skillDanger || (trig.kind === 'use' && (isKey || topDrawTrue)) || !!(o.when && o.when.indexOf(trig.kind) >= 0);
+      if (o.skill === 'xianjing') {
+        if (trig.kind === 'arrive') return !!(meNearDeath || (g && g.transit && g.transit.faceUp));
+        return true;   // 官方規則 P15：任何響應點可用（出牌、宣言、接收、成功接收、傳回、發動技能皆問）
+      }
       if (o.skill === 'juji') {
         if (trig.kind === 'arrive') return false;   // 到達時另有 arrive 流程，免得每個過路座位都跳詢問
         if (trig.kind === 'use') return isKey || topDrawTrue;
@@ -485,11 +507,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
       if (o.name === 'poyi') return !UI.poyiMine && (isKey || trig.kind === 'arrive');   // 破譯：情報每傳到一個人面前都問
       return true;
     };
-    var hasOther = req.options.some(function (o) { return o.name !== 'shaohui' && showOpt(o); });
+    var hasOther = req.options.some(function (o) { return o.name !== 'shaohui' && o.skill !== 'xianjing' && showOpt(o); });
     return req.options.filter(function (o) {
+      if (o.skill === 'xianjing') return showOpt(o) || hasOther;
       if (o.name === 'shaohui') {
         if (trig.kind === 'received' && !!trig.card && trig.card.color === 'black') return true;   // 有人收到黑情報
-        if (hasOther) return true;   // 已因其他牌／技能開啟響應畫面時，手上的燒毀保持可點（依官方 P3 任意響應點可用）
+        if (hasOther || req.options.some(function (x) { return x.skill === 'xianjing' && showOpt(x); })) return true;   // 已因其他牌／技能開啟響應畫面時，手上的燒毀保持可點（依官方 P3 任意響應點可用）
         var canBurnMe = Array.isArray(o.intels) && o.intels.some(function (it) { return it.seat === UI.me; });
         if (anshaOnMe && canBurnMe) return true;   // 被暗殺時可後發先至燒毀自救
         if (topDrawBlack && Array.isArray(o.intels) && o.intels.some(function (it) { return it.seat === top.user; })) return true;   // 壓制對手的增援
@@ -957,6 +980,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     $('idintro').className = 'hidden'; $('idintro').innerHTML = '';
     $('dirpick').className = 'hidden'; $('dirpick').innerHTML = ''; UI.closeNote();
     if (UI.closeCampHint) UI.closeCampHint();
+    if (UI.clearEndgameFx) UI.clearEndgameFx();
     $('fx').innerHTML = ''; UI.clearPlayed(); UI.clearPath(); UI.buttons([]); UI.prompt('');
     UI.feedEl().innerHTML = '';
     UI.buildFrames(); UI.renderAll(); UI.layoutSeats(true);   // 內容填好後再排一次，高度才準

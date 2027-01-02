@@ -60,8 +60,10 @@ var FS = globalThis.FS || (globalThis.FS = {});
       '<div class="gtags"><span class="gpos pos-' + gd.pos + '">' + S.GuidePos[gd.pos].name + '</span>' + (r.status ? '<span class="gst">狀態角色</span>' : '') + '</div>' +
       '<div class="gline">' + esc(gd.line) + '</div><div class="gpostext">' + S.GuidePos[gd.pos].name + '：' + esc(S.GuidePos[gd.pos].text) + '</div></div></div>';
     var left = '<h3>技能（白話）</h3>' + r.skills.map(function (x) {
+      var extraNote = x.id === 'xianjing'
+        ? '<small class="gor">發動條件：自己面前須存有至少一張「未加密」假情報（帶鎖頭標記的假情報無法燒毀）；且身分牌尚未翻開。</small>' : '';
       return '<div class="gsk"><div class="gsk-n"><b>' + x.name + '</b>' + (x.tag ? '<em class="t-' + x.tag + '">' + tagName(x.tag) + '</em>' : '') + '</div><p>' + esc(gd.skills[x.id] || x.text) + '</p>' +
-        '<small>卡面：' + esc(x.text) + '</small></div>';
+        '<small>卡面：' + esc(x.text) + '</small>' + extraNote + '</div>';
     }).join('') + (r.status ? '<div class="gnote">' + esc(S.GuideStatus) + '</div>' : '') +
       '<h3>打法</h3><p class="gplay">' + esc(gd.play) + '</p>';
     var me = g && g.players[UI.me] && g.players[UI.me].role === id ? g.players[UI.me] : null, cover = '';   // 自己的角色：加上自己的任務資訊

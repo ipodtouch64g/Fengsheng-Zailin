@@ -137,7 +137,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
   UI.roleView = function (p) {
     var g = UI.game;
     if (!g || !g.useRoles || !p.role) return null;
-    var known = p.seat === UI.me || p.rolePublic || !p.alive || !!g.result;
+    var overVis = !!g.result && (!UI._revealMask || !!UI._revealMask[p.seat]);
+    var known = p.seat === UI.me || p.rolePublic || !p.alive || overVis;
     return { known: known, id: known ? p.role : null, hidden: p.hidden };
   };
   UI.renderRole = function (f, p) {
@@ -192,10 +193,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
   var SIL = '<svg viewBox="0 0 120 120"><path d="M8 120C8 88 32 76 60 76s52 12 52 44z" fill="#0a0e11"/><path d="M48 78l12 16 12-16-12 6z" fill="#c9ced2" opacity=".55"/><circle cx="60" cy="52" r="20" fill="#0a0e11"/><ellipse cx="60" cy="38" rx="35" ry="6.500" fill="#06080a"/><path d="M39 38c0-22 42-22 42 0z" fill="#06080a"/><rect x="40" y="31" width="40" height="5" fill="#7a1a14"/></svg>';
   // 軍徽圖檔到位了沒（assets/ui/emblem_jun／qian／te.webp）；沒有就用文字徽章
   var EMB = UI.emblems = { jun: false, qian: false, te: false };
+  var EMB_IMG = UI.emblemImgs = {};
   UI.loadEmblems = function () {
     Object.keys(EMB).forEach(function (k) {
       var im = new Image();
-      im.onload = function () { EMB[k] = true; if (UI.game) UI.renderFrames(); };
+      im.onload = function () { EMB[k] = true; EMB_IMG[k] = im; if (UI.game) UI.renderFrames(); };
       im.src = S.asset('assets/ui/emblem_' + k + '.webp');
       var bn = new Image();
       bn.onload = function () { BAN[k] = true; };
@@ -430,17 +432,18 @@ var FS = globalThis.FS || (globalThis.FS = {});
   };
   UI.updateFrame = function (p) {
     var g = UI.game, f = UI.frames[p.seat], fe = f._e, c = g.counts(p), mine = p.seat === UI.me, over = !!g.result;
+    var overVis = over && (!UI._revealMask || !!UI._revealMask[p.seat]);
     f.classList.toggle('turn', !!g.turn && g.turn.seat === p.seat && !over);
     f.classList.toggle('dead', !p.alive);
     f.classList.toggle('holder', !!(g.transit && g.transit.card && g.transit.holder === p.seat) && !over);
     f.classList.toggle('sender', !!g.transit && g.transit.sender === p.seat && !over);
     f.classList.toggle('pickable', !!UI.tgt && UI.tgt.seats.indexOf(p.seat) >= 0);
-    f.classList.toggle('winner', over && g.result.winners.indexOf(p.seat) >= 0);
+    f.classList.toggle('winner', over && !UI._revealMask && g.result.winners.indexOf(p.seat) >= 0);
     var nmEl = fe.nm;
     if (nmEl.textContent !== p.name) nmEl.textContent = p.name;
     var snEl = fe.sn, snTxt = (p.seat + 1) + ' 號';
     if (snEl.textContent !== snTxt) snEl.textContent = snTxt;
-    var show = mine || p.revealed || over;
+    var show = mine || p.revealed || overVis;
     var idb = fe.idb, idK = mine ? 'M:' + p.identity : (show ? 'S:' + p.identity + ':' + (EMB[p.identity] ? 1 : 0) : '');
     if (idb.dataset.k !== idK) {
       idb.dataset.k = idK;
@@ -459,6 +462,16 @@ var FS = globalThis.FS || (globalThis.FS = {});
     if (fe.stBB.textContent !== sB) fe.stBB.textContent = sB;
     if (fe.stKB.textContent !== sK) fe.stKB.textContent = sK;
     fe.stK.classList.toggle('warn', c.black >= 2 && p.alive);
+    if (mine) {
+      var lockedK = 0;
+      for (var li = 0; li < p.intel.length; li++) if (p.intel[li].color === 'black' && p.intel[li].lock) lockedK++;
+      fe.stK.classList.toggle('has-lock', lockedK > 0);
+      fe.stK.classList.toggle('all-lock', c.black > 0 && lockedK === c.black);
+      var kTitle = lockedK > 0
+        ? '假情報：三張就死亡（其中 ' + lockedK + ' 張已加密，無法燒毀）'
+        : '假情報：三張就死亡';
+      if (fe.stK.title !== kTitle) fe.stK.title = kTitle;
+    }
     var gs = fe.stGuess, known = g.know[UI.me] && g.know[UI.me].ident[p.seat];
     if (gs) {   // 陣營筆記：有軍徽圖就顯示軍徽
       var gv = show ? p.identity : (known || UI.guess[p.seat] || '');
@@ -569,8 +582,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
   function coverOk(p) { return !!p.flags.covered && (p.seat !== UI.me || !!UI.coverSeen); }
   UI.coverOk = coverOk;
   UI.renderMine = function (f, p, c) {
-    var fe = f._e, ms = fe.meStatus, msCls = 'me-status' + (p.alive ? '' : ' dead'), msTxt = '狀態：' + (p.alive ? '正常' : '陣亡');
+    var fe = f._e, ms = fe.meStatus;
+    var msCls = 'me-status' + (!p.alive ? ' dead' : (p.revealed ? ' revealed' : ''));
+    var msTxt = !p.alive ? '狀態：陣亡' : (p.revealed ? '身分已翻' : '狀態：正常');
+    var msTitle = p.alive && p.revealed ? '你的身分牌已翻開公開（無法再次翻開）' : '';
     if (ms.className !== msCls) ms.className = msCls;
+    if (ms.title !== msTitle) ms.title = msTitle;
     var msSp = fe.meStatusSp;
     if (msSp.textContent !== msTxt) msSp.textContent = msTxt;
     var mtTile = fe.mynoteTile, mtK = p.identity + ':' + (EMB[p.identity] ? 1 : 0);
