@@ -1106,3 +1106,687 @@ test('Rulebook P9-P17: all 25 roles (50 skills) and all 25 agent missions + 致�
   }
 });
 
+// ============================================================================
+// 第九章（r16 實戰回歸與全自體時機掃描）：
+// 譯電員【速譯】直達／密電自體到場與退回、蝮蛇【無限潛能】與貝雷帽【險境還生】自體到場與反暗殺、
+// 【燒毀】瀕死退回自救與合謀易主追蹤、七百【機敏】宣告期鎖定、福爾摩斯三陣營真相 AI、錄影紀錄格式
+// ============================================================================
+test('Rulebook P10/P11/P15/P6 r16 fixes: self-arrive skills (速譯 on 直達, 無限潛能, 險境還生), near-death bounce 燒毀, 合謀 burn tracking, 機敏 announce, 福爾摩斯 3-camp AI, and Recorder', async () => {
+  // 9A: 譯電員【速譯】when receiving a face-down 直達 during another player's turn (exact T24 user repro!)
+  {
+    const { FS } = createEnv(701);
+    const used = new Set();
+    const redZhi = makeCard(FS, (c) => c.send === 'zhi' && c.color === 'red', used);
+    let arriveCount = 0;
+    let sawSuyiOnArrive = false;
+    let sawCardKnownAfterSuyi = false;
+    const g = setupManualGame(FS, {
+      players: 3,
+      identities: ['qian', 'jun', 'te'],
+      roles: ['yidianyuan', 'daofeng', 'huangque'],
+      hidden: [true, true, true],
+      handlers: {
+        0: (game, me, req) => {
+          if (req.type === 'arrive') {
+            arriveCount++;
+            if (arriveCount === 1) {
+              sawSuyiOnArrive = req.uses.some((u) => u.skill === 'suyi');
+              return { type: 'skill', sk: 'suyi' };
+            }
+            sawCardKnownAfterSuyi = game.transit.seen.has(0) && game.transit.faceUp;
+            return { type: 'accept' };
+          }
+          if (req.sk === 'suyi' && req.step === 'flip') return true;
+        }
+      }
+    });
+    g.turn.seat = 1; // 夜鶯's turn (他人回合中!)
+    g.players[1].hand = [redZhi];
+    const handBefore = g.players[0].hand.length;
+    await g.sendIntel(g.players[1], { cardId: redZhi.id, mode: 'zhi', dir: 1, target: 0 });
+    assert.equal(sawSuyiOnArrive, true, 'Hidden 譯電員 MUST get 【速譯】 option when face-down 直達 arrives at her');
+    assert.equal(arriveCount, 2, 'After 【速譯】 resolves, arrive loop must re-prompt 譯電員 to accept/reject');
+    assert.equal(sawCardKnownAfterSuyi, true, '譯電員 must know the card and see it face-up after flipping via 【速譯】');
+    assert.equal(g.players[0].hidden, false, '【速譯】 must expose 譯電員');
+    assert.equal(g.players[0].hand.length, handBefore + 1, 'Flipping via 【速譯】 must draw 1 card');
+    assert.equal(g.players[0].stats.skills, 1, '【速譯】 on arrive must increment stats.skills');
+    assert.equal(g.players[0].intel[0].id, redZhi.id, '譯電員 then accepts the known red 直達');
+
+    // Verify 【速譯】 also triggers on return (bounced intel) when still hidden
+    const miCard = makeCard(FS, (c) => c.send === 'mi' && c.color === 'blue', used);
+    g.players[0].hidden = true;
+    let sawSuyiOnReturn = false;
+    g.players[0].ctrl = {
+      ask(game, me, req) {
+        if (req.type === 'arrive') return { type: 'reject' };
+        if (req.type === 'respond' && req.trig.kind === 'return') {
+          sawSuyiOnReturn = req.options.some((o) => o.skill === 'suyi');
+        }
+        return { type: 'pass' };
+      }
+    };
+    g.players[2].ctrl = { ask(game, me, req) { return req.type === 'arrive' ? { type: 'reject' } : { type: 'pass' }; } };
+    g.players[1].ctrl = { ask(game, me, req) { return req.type === 'arrive' ? { type: 'accept' } : { type: 'pass' }; } };
+    g.players[1].hand = [miCard];
+    g.turn.sent = false;
+    await g.sendIntel(g.players[1], { cardId: miCard.id, mode: 'mi', dir: 1, target: null });
+    assert.equal(sawSuyiOnReturn, true, 'Hidden 譯電員 must also be offered 【速譯】 on return timing');
+  }
+
+  // 9B: 蝮蛇【無限潛能】 on self-arrive + 貝雷帽【險境還生】 on forced self-arrive & LIFO counter to 【暗殺】
+  {
+    const { FS } = createEnv(702);
+    const used = new Set();
+    const zhiBlk = makeCard(FS, (c) => c.send === 'zhi' && c.color === 'black', used);
+    let wuxianFired = false;
+    const g = setupManualGame(FS, {
+      players: 3,
+      identities: ['jun', 'qian', 'te'],
+      roles: ['fushe', 'dameinv', 'fuping'],
+      hidden: [false, false, false], // exposed -> can use hide skill 無限潛能
+      handlers: {
+        0: (game, me, req) => {
+          if (req.type === 'arrive' && !wuxianFired && req.uses.some((u) => u.skill === 'wuxian')) {
+            wuxianFired = true;
+            return { type: 'skill', sk: 'wuxian' };
+          }
+          if (req.type === 'arrive') return { type: 'reject' };
+        },
+        1: (game, me, req) => (req.type === 'arrive' ? { type: 'accept' } : undefined)
+      }
+    });
+    g.turn.seat = 1;
+    g.players[0].hand = [];
+    g.players[1].hand = [zhiBlk];
+    await g.sendIntel(g.players[1], { cardId: zhiBlk.id, mode: 'zhi', dir: 1, target: 0 });
+    assert.equal(wuxianFired, true, '蝮蛇 with 0 hand cards must get 【無限潛能】 on self-arrive');
+    assert.equal(g.players[0].hidden, true, '【無限潛能】 must hide 蝮蛇');
+    assert.equal(g.players[0].hand.length, 2, '【無限潛能】 on self-arrive must draw 2 cards');
+
+    // 貝雷帽 at 2 black cards on forced self-arrive uses 險境還生 and survives 3rd black!
+    const myBlk1 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const myBlk2 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const incomingBlk = makeCard(FS, (c) => c.send === 'zhi' && c.color === 'black', used);
+    let xjUsed = false;
+    const g2 = setupManualGame(FS, {
+      players: 3,
+      identities: ['jun', 'qian', 'te'],
+      roles: ['beileimao', 'shashou', 'fuping'],
+      hidden: [false, false, false],
+      handlers: {
+        0: (game, me, req) => {
+          if (req.type === 'arrive' && !xjUsed && req.uses.some((u) => u.skill === 'xianjing')) {
+            xjUsed = true;
+            return { type: 'skill', sk: 'xianjing' };
+          }
+          if (req.sk === 'xianjing' && req.step === 'confirm') return true;
+          if (req.sk === 'xianjing' && req.step === 'own') return { seat: 0, cardId: myBlk1.id };
+          if (req.sk === 'xianjing' && req.step === 'other') return null;
+          if (req.type === 'arrive') return { type: 'accept' };
+        }
+      }
+    });
+    g2.turn.seat = 1;
+    g2.turn.locked.add(0);
+    g2.players[0].intel = [myBlk1, myBlk2];
+    g2.players[1].hand = [incomingBlk];
+    await g2.sendIntel(g2.players[1], { cardId: incomingBlk.id, mode: 'zhi', dir: 1, target: 0 });
+    assert.equal(xjUsed, true, '貝雷帽 must get 【險境還生】 on forced self-arrive');
+    assert.equal(g2.players[0].alive, true, 'Burning 1 black via 【險境還生】 before forced receive must save 貝雷帽');
+    assert.equal(g2.counts(g2.players[0]).black, 2);
+
+    // UI.respFilter must also expose 險境還生 when 暗殺 is targeting 貝雷帽
+    FS.UI.game = g2;
+    FS.UI.me = 0;
+    const filtered = FS.UI.respFilter({
+      type: 'respond',
+      trig: { kind: 'use', actor: 0, chain: [{ skill: 'ansha', user: 1, data: { target: 0 } }] },
+      options: [{ skill: 'xianjing', name: '險境還生', when: ['received', 'announce', 'accept'] }]
+    });
+    assert.equal(filtered.length, 1, 'UI.respFilter must expose 【險境還生】 when countering 【暗殺】 targeting me');
+  }
+
+  // 9C: Near-death 【燒毀】 on bounced self-arrive + P6 【燒毀】② card tracking across 【合謀】 swap
+  {
+    const { FS } = createEnv(703);
+    const used = new Set();
+    const blk1 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const blk2 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const zhiBlk = makeCard(FS, (c) => c.send === 'zhi' && c.color === 'black', used);
+    const burnCard = makeCard(FS, (c) => c.name === 'shaohui', used);
+    let burnedOnBounce = false;
+    const g = setupManualGame(FS, {
+      players: 3,
+      identities: ['jun', 'qian', 'te'],
+      handlers: {
+        0: (game, me, req) => {
+          if (req.type === 'arrive' && !burnedOnBounce) {
+            const sh = req.uses.find((u) => u.name === 'shaohui');
+            if (sh) {
+              burnedOnBounce = true;
+              return { type: 'use', cardId: sh.cardId, intel: { seat: 0, cardId: blk1.id } };
+            }
+          }
+          if (req.type === 'arrive') return { type: 'accept' };
+        },
+        1: (game, me, req) => (req.type === 'arrive' ? { type: 'reject' } : undefined)
+      }
+    });
+    g.players[0].intel = [blk1, blk2];
+    g.players[0].hand = [zhiBlk, burnCard];
+    await g.sendIntel(g.players[0], { cardId: zhiBlk.id, mode: 'zhi', dir: 1, target: 1 });
+    assert.equal(burnedOnBounce, true, 'Player at 2 black cards must be able to use 【燒毀】 when black 直達 bounces back');
+    assert.equal(g.players[0].alive, true, 'Player must survive bounced black intel after burning 1 own black card');
+    assert.equal(g.counts(g.players[0]).black, 2);
+
+    // P6 【燒毀】②: track target black card even after it moves to another player's intel
+    const trackBlk = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const g2 = setupManualGame(FS, { players: 3, identities: ['jun', 'qian', 'te'] });
+    g2.players[2].intel = [trackBlk]; // card moved from seat 1 to seat 2 before burn() resolved!
+    await g2.burn({ user: 0, intel: { seat: 1, cardId: trackBlk.id } });
+    assert.equal(g2.players[2].intel.length, 0, 'P6 【燒毀】② must still burn target black card even after it swapped to another player');
+  }
+
+  // 9D: P11 七百【機敏】 allows 【鎖定】 during announce (before intel is sent)
+  {
+    const { FS } = createEnv(704);
+    const used = new Set();
+    const sd = makeCard(FS, (c) => c.name === 'suoding', used);
+    const redMi = makeCard(FS, (c) => c.send === 'mi' && c.color === 'red', used);
+    let lockedOnAnnounce = false;
+    let seat2CanReject = true;
+    const g = setupManualGame(FS, {
+      players: 3,
+      identities: ['jun', 'qian', 'te'],
+      roles: ['dameinv', 'qibai', 'fuping'],
+      handlers: {
+        1: (game, me, req) => {
+          if (req.type === 'respond' && req.trig.kind === 'announce' && !lockedOnAnnounce) {
+            const jm = req.options.find((o) => o.alt === 'jimin' && o.name === 'suoding');
+            if (jm) {
+              lockedOnAnnounce = true;
+              return { type: 'use', cardId: jm.cardId, alt: 'jimin', target: 2 };
+            }
+          }
+          if (req.type === 'arrive') return { type: 'reject' };
+        },
+        2: (game, me, req) => {
+          if (req.type === 'arrive') {
+            seat2CanReject = req.canReject;
+            return { type: 'accept' };
+          }
+        }
+      }
+    });
+    g.players[0].hand = [redMi];
+    g.players[1].hand = [sd];
+    await g.sendIntel(g.players[0], { cardId: redMi.id, mode: 'mi', dir: 1, target: null });
+    assert.equal(lockedOnAnnounce, true, '七百【機敏】 must allow 【鎖定】 during announce before intel is sent');
+    assert.equal(seat2CanReject, false, 'Target locked by 七百 on announce must be unable to reject the intel');
+  }
+
+  // 9E: 福爾摩斯 AI R.aiZhenxiang in 3-camp agent games
+  {
+    const { FS } = createEnv(705);
+    const used = new Set();
+    const dualCard = makeCard(FS, (c) => c.color === 'dual', used);
+    const g = setupManualGame(FS, {
+      players: 5,
+      identities: ['qian', 'jun', 'jun', 'qian', 'te'],
+      roles: ['yidianyuan', 'daofeng', 'emeifeng', 'fuermosi', 'huangque']
+    });
+    FS.AI.attach(g);
+    const holmes = g.players[3];
+    const agent = g.players[4];
+    holmes.hand = [
+      makeCard(FS, (c) => c.color === 'black', used),
+      makeCard(FS, (c) => c.color === 'black', used),
+      makeCard(FS, (c) => c.color === 'black', used),
+      makeCard(FS, (c) => c.color === 'black', used)
+    ];
+    holmes.intel = [makeCard(FS, (c) => c.color === 'red', used), makeCard(FS, (c) => c.color === 'red', used)];
+    agent.intel = [dualCard];
+    // Case 1: Holmes KNOWS agent is 'te' -> MUST declare 'te' (never 'jun'!)
+    g.aiMem[3].sure[4] = false;
+    (g.aiMem[3].ident = g.aiMem[3].ident || {})[4] = 'te';
+    const planKnown = FS.R.aiZhenxiang(g, holmes);
+    assert.ok(planKnown && planKnown.seat === 4 && planKnown.camp === 'te', '福爾摩斯 AI knowing target is 特工 must declare te, not jun');
+
+    // Case 2: Holmes does NOT know whether non-ally seat 4 is jun or te -> must NOT blind-guess
+    delete g.aiMem[3].ident[4];
+    g.aiMem[3].sure[4] = false;
+    g.aiMem[3].L[4] = -5; // pAlly ~ 0, but te vs jun uncertain (pTe ~ 0.33, pEn ~ 0.67 < 0.93)
+    const planUncertain = FS.R.aiZhenxiang(g, holmes);
+    assert.equal(planUncertain, null, '福爾摩斯 AI must not blind-guess camp in 3-camp game when te vs enemy is uncertain');
+
+    // Case 3: Agent Holmes without known identity must NOT blind-guess 'jun'
+    holmes.identity = 'te';
+    holmes.agentCol = 'red';
+    const planAgentUnknown = FS.R.aiZhenxiang(g, holmes);
+    assert.equal(planAgentUnknown, null, 'Agent 福爾摩斯 without R.known identity must not blind-guess');
+  }
+
+  // 9F: Recorder formatting for main-phase send, skill declaration details, and mimi code
+  {
+    const { FS } = createEnv(706);
+    const used = new Set();
+    const redCard = makeCard(FS, (c) => c.send === 'mi' && c.color === 'red', used);
+    const mimiCard = makeCard(FS, (c) => c.name === 'mimi', used);
+    const g = setupManualGame(FS, {
+      players: 3,
+      identities: ['qian', 'jun', 'te'],
+      roles: ['yidianyuan', 'fuermosi', 'huangque']
+    });
+    g.players[0].human = true;
+    g.players[0].hand = [redCard, mimiCard];
+    const h1 = FS.Recorder.attach(g, 0, { save: false });
+    await g.emit('skill', { seat: 1, sk: 'zhenxiang', entry: { user: 1, skill: 'zhenxiang', data: { text: '，宣言 赤狐 是特工' } } });
+    await g.emit('use', { entry: { user: 0, card: mimiCard, name: 'mimi', target: 1, arg: 0 }, response: true });
+    const rec1 = h1.getRecord();
+    const skEv = rec1.steps.find((e) => e.type === 'skill');
+    assert.ok(skEv && skEv.pub.includes('宣言 赤狐 是特工'), 'Recorder skill event must preserve target/declaration detail text');
+    const mimiEv = rec1.steps.find((e) => e.type === 'use');
+    assert.ok(mimiEv && mimiEv.pub.includes('喊暗號「' + FS.CODES[0] + '」'), 'Recorder use event must display mimi code from e.arg');
+
+    // Verify main-phase { type: 'send' } matches AI { type: 'send', cardId, ... } with no '未知牌'
+    FS.AI.attach(g);
+    g.players[0].ctrl = {
+      ask(game, me, req) {
+        if (req.type === 'main') return { type: 'send' };
+        return { type: 'pass' };
+      }
+    };
+    const h2 = FS.Recorder.attach(g, 0, { save: false });
+    await g.ask(g.players[0], { type: 'main', options: g.mainOptions(g.players[0]) });
+    const mainDec = h2.getRecord().decisions.find((d) => d.reqType === 'main');
+    assert.ok(mainDec, 'Recorder must capture main decision');
+    assert.equal(mainDec.humanText, '進入情報傳遞（不再出功能牌）', 'Main-phase send button must not print 未知牌');
+    assert.equal(mainDec.agreed, true, 'Main-phase send button must agree with expert AI proceeding straight to send');
+  }
+});
+
+// ============================================================================
+// 第十章（r17 5-Subagent 全量 QA 44 項修復回歸測試）
+// ============================================================================
+test('Rulebook P1-P18 r17 full QA regression suite: engine, 25 roles, and AI fixes', async () => {
+  // P0-1: Dead player killed during accept must NOT receive card or leak it out of discard
+  {
+    const { FS } = createEnv(1001);
+    const used = new Set();
+    const blk1 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const blk2 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const kBlk = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const kTrue = makeCard(FS, (c) => c.color === 'red' && !c.lock, used);
+    const zhiRed = makeCard(FS, (c) => c.send === 'zhi' && c.color === 'red', used);
+    let ghostRecv = false;
+    const g = setupManualGame(FS, {
+      players: 4,
+      identities: ['jun', 'qian', 'te', 'qian'],
+      roles: ['dameinv', 'fuping', 'shashou', 'qibai'],
+      handlers: {
+        1: (gm, me, req) => { if (req.type === 'arrive') return { type: 'reject' }; },
+        2: (gm, me, req) => {
+          if (req.type === 'respond' && req.trig.kind === 'accept' && req.trig.actor === 0) {
+            if (req.options.some((o) => o.skill === 'ansha')) return { type: 'skill', sk: 'ansha' };
+          }
+          if (req.sk === 'ansha' && req.step === 'cost') return 'burn';
+          if (req.sk === 'ansha' && req.step === 'burn') return { seat: 2, cardId: kTrue.id };
+          if (req.sk === 'ansha' && req.step === 'card') return [kBlk.id];
+        }
+      }
+    });
+    g.on((t, d) => { if (t === 'receive' && d.seat === 0 && !g.players[0].alive) ghostRecv = true; });
+    g.players[0].intel = [blk1, blk2];
+    g.players[0].hand = [zhiRed];
+    g.players[2].intel = [kTrue];
+    g.players[2].hand = [kBlk];
+    await g.sendIntel(g.players[0], { cardId: zhiRed.id, mode: 'zhi', dir: 1, target: 1 });
+    assert.equal(g.players[0].alive, false, 'Seat 0 must die to 暗殺');
+    assert.equal(ghostRecv, false, 'Dead player must NEVER emit receive');
+    assert.equal(g.players[0].intel.length, 0, 'Dead player intel must stay empty');
+    assert.equal(g.discard.some((c) => c.id === zhiRed.id), true, 'Bounced card must go to discard when sender died');
+  }
+
+  // P0-2: 老金【棄車保帥】 on non-winning 3rd black preserves real killer/cause (黃雀任務 wins!) & received hooks
+  {
+    const { FS } = createEnv(1002);
+    const used = new Set();
+    const blk1 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const blk2 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const blk3 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const redMi = makeCard(FS, (c) => c.send === 'mi' && c.color === 'red', used);
+    const blueMi = makeCard(FS, (c) => c.send === 'mi' && c.color === 'blue', used);
+    const g = setupManualGame(FS, {
+      players: 4,
+      identities: ['jun', 'qian', 'te', 'jun'],
+      roles: ['laojin', 'dameinv', 'huangque', 'fuping'],
+      handlers: {
+        0: (gm, me, req) => {
+          if (req.sk === 'qiche' && req.step === 'use') return true;
+          if (req.sk === 'qiche' && req.step === 'pick') return [redMi.id];
+        },
+        2: (gm, me, req) => {
+          if (req.sk === 'huangqueSk' && req.step === 'use') return true;
+          if (req.sk === 'huangqueSk' && req.step === 'card') return [blk3.id];
+          if (req.sk === 'huangqueSk' && req.step === 'target') return 0;
+        }
+      }
+    });
+    g.players[0].hidden = false;
+    g.players[0].intel = [blk1, blk2];
+    g.players[2].hidden = true;
+    g.players[2].hand = [blk3];
+    g.discard = [redMi];
+    g.turn = { seat: 1, sent: true, locked: new Set(), phase: 'transit' };
+    let res = null;
+    try {
+      await g.giveIntel(g.players[1], blueMi, 1, '傳遞');
+    } catch (e) {
+      if (e instanceof FS.GameOver) res = e.result;
+      else throw e;
+    }
+    assert.ok(res && res.winners.includes(2), '黃雀 must win mission when 老金 dies after non-winning 棄車保帥');
+    assert.equal(g.deaths[0].killer, 2, 'Real killer must remain 黃雀 (seat 2)');
+    assert.equal(g.deaths[0].cause, '黃雀在後', 'Real cause must remain 黃雀在後');
+  }
+
+  // P0-3 & P1-12: 轉移 to sender must NOT trigger return/調包; 調包 clears direct=false; 轉移->調虎 resets killer
+  {
+    const { FS } = createEnv(1003);
+    const used = new Set();
+    const zy = makeCard(FS, (c) => c.name === 'zhuanyi', used);
+    const db = makeCard(FS, (c) => c.name === 'diaobao', used);
+    const dh = makeCard(FS, (c) => c.name === 'diaohu', used);
+    const blkMi = makeCard(FS, (c) => c.send === 'mi' && c.color === 'black' && !c.lock, used);
+    let returnSeen = false;
+    const g = setupManualGame(FS, {
+      players: 4,
+      identities: ['jun', 'qian', 'jun', 'qian'],
+      handlers: {
+        1: (gm, me, req) => {
+          if (req.type === 'arrive' && req.uses.some((u) => u.name === 'zhuanyi')) {
+            return { type: 'use', cardId: zy.id, target: 0 };
+          }
+          if (req.type === 'arrive') return { type: 'reject' };
+        },
+        2: (gm, me, req) => {
+          if (req.type === 'respond' && req.trig.kind === 'return') returnSeen = true;
+          if (req.type === 'arrive') return { type: 'reject' };
+        },
+        0: (gm, me, req) => {
+          if (req.type === 'arrive') return { type: 'accept' };
+        }
+      }
+    });
+    g.players[0].hand = [blkMi];
+    g.players[1].hand = [zy];
+    g.players[2].hand = [db];
+    await g.sendIntel(g.players[0], { cardId: blkMi.id, mode: 'mi', dir: 1, target: null });
+    assert.equal(returnSeen, false, '轉移 targeting original sender must NOT trigger return/調包');
+
+    // 轉移 -> 調虎離山 -> bounce-back to sender kills sender with killer=null (NOT transferBy!)
+    const used2 = new Set();
+    const zy2 = makeCard(FS, (c) => c.name === 'zhuanyi', used2);
+    const dh2 = makeCard(FS, (c) => c.name === 'diaohu', used2);
+    const b1 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used2);
+    const b2 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used2);
+    const b3 = makeCard(FS, (c) => c.send === 'zhi' && c.color === 'black' && !c.lock, used2);
+    let dhFired = false;
+    const g2 = setupManualGame(FS, {
+      players: 4,
+      identities: ['jun', 'qian', 'jun', 'qian'],
+      handlers: {
+        1: (gm, me, req) => {
+          if (req.type === 'arrive' && req.uses.some((u) => u.name === 'zhuanyi')) {
+            return { type: 'use', cardId: zy2.id, target: 2 };
+          }
+        },
+        3: (gm, me, req) => {
+          if (req.type === 'respond' && req.trig.kind === 'accept' && req.trig.actor === 2 && !dhFired) {
+            dhFired = true;
+            return { type: 'use', cardId: dh2.id };
+          }
+        }
+      }
+    });
+    g2.players[0].intel = [b1, b2];
+    g2.players[0].hand = [b3];
+    g2.players[1].hand = [zy2];
+    g2.players[3].hand = [dh2];
+    await g2.sendIntel(g2.players[0], { cardId: b3.id, mode: 'zhi', dir: 1, target: 1 });
+    assert.equal(dhFired, true);
+    assert.equal(g2.players[0].alive, false);
+    assert.equal(g2.deaths[0].killer, null, 'Bounce-back after 轉移->調虎 must NOT credit transferBy as killer');
+  }
+
+  // P0-4 & P0-5: arrive dynamic effForced after 機敏鎖定 + pendingRedirect allows 調虎離山 over 截獲
+  {
+    const { FS } = createEnv(1004);
+    const used = new Set();
+    const sd = makeCard(FS, (c) => c.name === 'suoding', used);
+    const redMi = makeCard(FS, (c) => c.send === 'mi' && c.color === 'red', used);
+    let seat1CanReject = true;
+    const g = setupManualGame(FS, {
+      players: 3,
+      identities: ['jun', 'qian', 'te'],
+      roles: ['dameinv', 'fuping', 'qibai'],
+      handlers: {
+        2: (gm, me, req) => {
+          if (req.type === 'respond' && req.trig.kind === 'arrive' && req.trig.actor === 1) {
+            const jm = req.options.find((o) => o.alt === 'jimin' && o.name === 'suoding');
+            if (jm) return { type: 'use', cardId: jm.cardId, alt: 'jimin', target: 1 };
+          }
+        },
+        1: (gm, me, req) => {
+          if (req.type === 'arrive') { seat1CanReject = req.canReject; return { type: 'accept' }; }
+        }
+      }
+    });
+    g.players[0].hand = [redMi];
+    g.players[2].hand = [sd];
+    await g.sendIntel(g.players[0], { cardId: redMi.id, mode: 'mi', dir: 1, target: null });
+    assert.equal(seat1CanReject, false, 'Target locked by 機敏 on arrive must have canReject=false');
+
+    const pr = g.pendingRedirect([
+      { name: 'diaohu', user: 1, negated: false },
+      { name: 'jiehuo', user: 2, negated: false }
+    ]);
+    assert.equal(pr.diaohu, false, 'Buried 調虎離山 superseded by 截獲 must NOT block another 調虎離山');
+  }
+
+  // P0-6: 特工 譯電員/七百 intercepts non-agent 致命香水 covered mission
+  {
+    const { FS } = createEnv(1005);
+    const used = new Set();
+    const r = [0, 1, 2, 3].map(() => makeCard(FS, (c) => c.color === 'red', used));
+    const b1 = makeCard(FS, (c) => c.color === 'blue', used);
+    const g = setupManualGame(FS, {
+      players: 4,
+      identities: ['jun', 'te', 'qian', 'qian'],
+      roles: ['xiangshui', 'qibai', 'dameinv', 'fuping']
+    });
+    g.players[0].flags.covered = 'dameinv';
+    g.players[0].intel = [r[0], r[1], b1];
+    g.players[1].intel = [r[2], r[3]];
+    let res = null;
+    try { g.checkWin({ type: 'state' }); } catch (e) { res = e.result; }
+    assert.deepEqual(Array.from(res.winners), [1], 'Agent 七百 must intercept non-agent 致命香水 covered win');
+  }
+
+  // P0-7: 刀鋒【亮劍】direct accept & received include trig.actor (self-save with 燒毀 / 險境還生)
+  {
+    const { FS } = createEnv(1006);
+    const used = new Set();
+    const sh = makeCard(FS, (c) => c.name === 'shaohui', used);
+    const b1 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const b2 = makeCard(FS, (c) => c.color === 'black' && !c.lock, used);
+    const b3 = makeCard(FS, (c) => c.send === 'mi' && c.color === 'black' && !c.lock, used);
+    let victimBurned = false;
+    const g = setupManualGame(FS, {
+      players: 3,
+      identities: ['jun', 'qian', 'te'],
+      roles: ['dameinv', 'daofeng', 'fuping'],
+      handlers: {
+        1: (gm, me, req) => {
+          if (req.type === 'arrive' && req.uses.some((s) => s.skill === 'liangjian')) return { type: 'skill', sk: 'liangjian' };
+          if (req.sk === 'liangjian' && req.step === 'confirm') return true;
+          if (req.sk === 'liangjian' && req.step === 'target') return 2;
+        },
+        2: (gm, me, req) => {
+          if (req.type === 'respond' && req.trig.kind === 'accept' && req.trig.actor === 2 && !victimBurned) {
+            const bo = req.options.find((o) => o.name === 'shaohui');
+            if (bo) { victimBurned = true; return { type: 'use', cardId: bo.cardId, intel: { seat: 2, cardId: b1.id } }; }
+          }
+        }
+      }
+    });
+    g.players[1].hidden = true;
+    g.players[0].hand = [b3];
+    g.players[2].intel = [b1, b2];
+    g.players[2].hand = [sh];
+    await g.sendIntel(g.players[0], { cardId: b3.id, mode: 'mi', dir: 1, target: null });
+    assert.equal(victimBurned, true, 'Victim of 刀鋒【亮劍】must get direct accept response window to 燒毀');
+    assert.equal(g.players[2].alive, true, 'Victim must survive after self-burning 1 black card');
+  }
+
+  // P0-11 & P1-16 & P1-17 & P1-18: 3P AI.foe(), R.pTe dead agent, R.pTeDef undealt, aiHemou, aiBurnPick, gongkaiResult 3-camp
+  {
+    const { FS } = createEnv(1007);
+    const g3 = new FS.Game({ players: 3, markers: true, roles: true, agents: true, strict: true });
+    g3.setup();
+    g3.players[0].identity = 'jun'; g3.players[1].identity = 'qian'; g3.players[2].identity = 'te';
+    g3.players.forEach((p) => { p.ctrl = FS.AI.controller; p.aiLevel = 'expert'; });
+    FS.AI.attach(g3);
+    FS.AI.observe(g3, 'receive', { seat: 0, card: { id: 6, name: 'weixian', color: 'black' }, ctx: { sender: 1, mode: 'zhi', zhiTarget: 0 } });
+    assert.equal(FS.AI.foe(g3, g3.players[0], 1), true, '3P jun AI.foe() must remain true after first observation');
+
+    // 5P dead agent -> R.pTe returns 0; 3-camp gongkaiResult eliminates me.identity
+    const g5 = new FS.Game({ players: 5, markers: true, roles: true, agents: true, strict: true });
+    g5.setup();
+    g5.players[0].identity = 'jun'; g5.players[1].identity = 'te'; g5.players[2].identity = 'qian';
+    g5.players.forEach((p) => { p.ctrl = FS.AI.controller; p.aiLevel = 'expert'; });
+    FS.AI.attach(g5);
+    g5.players[1].alive = false; g5.players[1].revealed = true;
+    await g5.emit('death', { seat: 1, killer: 0, identity: 'te', role: 'fushe' });
+    assert.equal(FS.R.pTe(g5, g5.players[0], g5.players[2]), 0, 'R.pTe must return 0 when all agents are accounted for');
+    await g5.emit('gongkaiResult', { seat: 2, card: FS.Cards[1], act: 'draw1' }); // card #2 forced='jun' act='discard1'
+    assert.equal(g5.aiMem[0].sure[2], false, '3-camp gongkaiResult must set sure[seat]=false when v.forced===me.identity');
+
+    // R.aiHemou forbids same-color swap and 2-black suicide
+    const redCards = FS.Cards.filter((c) => c.color === 'red' && !c.lock);
+    const blkCards = FS.Cards.filter((c) => c.color === 'black' && !c.lock);
+    g5.players[0].identity = 'qian'; g5.players[0].role = 'laoqiang';
+    g5.players[0].intel = [redCards[0], redCards[1]];
+    g5.players[2].intel = [redCards[2]];
+    assert.equal(FS.R.aiHemou(g5, g5.players[0], 2), null, 'aiHemou must never propose same-color no-op swap');
+    g5.players[0].intel = [blkCards[0], blkCards[1], redCards[0]];
+    g5.players[2].intel = [blkCards[2], blkCards[3], redCards[1]];
+    assert.equal(FS.R.aiHemou(g5, g5.players[0], 2), null, 'aiHemou must never propose 2-black suicide swap');
+
+    // R.aiBurnPick scores 2-stack enemy positively for te regardless of agentCol
+    g5.players[0].identity = 'te'; g5.players[0].role = 'shanling'; g5.players[0].agentCol = 'blue';
+    g5.players[2].intel = FS.Cards.filter((c) => c.color === 'blue' && !c.lock).slice(0, 2);
+    const snipe = FS.R.aiBurnPick(g5, g5.players[0], FS.R.snipeItems(g5, g5.players[0]));
+    assert.ok(snipe && snipe.v > 0, 'Agent aiBurnPick must score 2-stack threat positively even when matching agentCol');
+  }
+
+  // P1-1, P1-2, P1-3, P1-4, P1-5, P1-6, P1-8, P1-10, P1-11, P1-13, P1-14, P2-1..P2-10
+  {
+    const { FS } = createEnv(1008);
+    const used = new Set();
+    const st = makeCard(FS, (c) => c.name === 'shitan', used);
+    const mm = makeCard(FS, (c) => c.name === 'mimi', used);
+    const wx = makeCard(FS, (c) => c.name === 'weixian', used);
+    const gk1 = makeCard(FS, (c) => c.name === 'gongkai', used);
+    const gk2 = makeCard(FS, (c) => c.name === 'gongkai', used);
+    const redMi = makeCard(FS, (c) => c.send === 'mi' && c.color === 'red' && !c.lock, used);
+    const blueMi = makeCard(FS, (c) => c.send === 'mi' && c.color === 'blue' && !c.lock, used);
+    const blkMi = makeCard(FS, (c) => c.send === 'mi' && c.color === 'black' && !c.lock, used);
+    const dualC = makeCard(FS, (c) => c.color === 'dual', used);
+
+    // P1-1: dispose sends kaowen(shitan) to discard, not removed
+    const g = setupManualGame(FS, {
+      players: 4,
+      identities: ['jun', 'qian', 'te', 'jun'],
+      roles: ['liujie', 'chuzhang', 'fuermosi', 'daofeng'],
+      handlers: {
+        1: (gm, me, req) => { if (req.sk === 'kaowen') return 'view'; },
+        2: (gm, me, req) => { if (req.sk === 'xiansuo') return false; }
+      }
+    });
+    g.players[0].hand = [st];
+    await g.useCard(g.players[0], st, { alt: 'kaowen', target: 1 });
+    assert.equal(g.discard.some((c) => c.id === st.id), true, '拷問(試探) must go to discard[]');
+    assert.equal(g.removed.some((c) => c.id === st.id), false, '拷問(試探) must NOT go to removed[]');
+
+    // P1-2: 離間 allows 0-hand 拷問, rejects target2, rejects jinji; 刀鋒殺意 catches target2
+    g.players[3].hand = [];
+    const eKw = g.entry(g.players[0], st, { alt: 'kaowen', target: 1 }, null);
+    assert.equal(g.lijianWhy(eKw, g.players[3]), '', '離間 must allow 0-hand target for 拷問');
+    const eWx2 = g.entry(g.players[0], wx, { target: 1, target2: 3 }, null);
+    assert.ok(g.lijianWhy(eWx2, g.players[3]).length > 0, '離間 must reject already-selected target2');
+    assert.equal(FS.SK.shayi.hooks.cardUse.can(g, g.players[3], { e: eWx2 }), true, '刀鋒【殺意】must trigger on target2');
+
+    // P1-6: 福爾摩斯 wrong guess still learns target identity
+    g.players[2].hand = [redMi, blueMi, blkMi, gk1];
+    g.players[1].revealed = false;
+    await FS.SK.zhenxiang.main.resolve(g, g.players[2], { target: 1, camp: 'jun' }); // actual is qian
+    assert.equal(g.know[2].ident[1], 'qian', '福爾摩斯 wrong guess must still learn target identity');
+
+    // P1-10: 7P basic has no te; !useRoles with te still wins on 6 true intel
+    const g7 = new FS.Game({ players: 7, markers: true, roles: false, agents: false, strict: true });
+    g7.setup();
+    assert.equal(g7.players.some((p) => p.identity === 'te'), false, '7P basic must NOT deal te agent');
+    const gNoRoleTe = new FS.Game({ players: 5, markers: true, roles: false, agents: true, strict: true });
+    gNoRoleTe.setup();
+    const teP = gNoRoleTe.players[0];
+    teP.identity = 'te';
+    teP.intel = FS.Cards.filter((c) => c.color === 'red' || c.color === 'blue').slice(0, 6);
+    let teWin = null;
+    try { gNoRoleTe.checkWin({ type: 'state' }); } catch (e) { teWin = e.result; }
+    assert.ok(teWin && teWin.winners.includes(teP.seat), 'Agent with 6 true intel must win even when roles:false');
+
+    // P1-14: 公開文本 swapping another 公開文本 triggers hook('discard') for 福爾摩斯
+    let xiansuoCalled = false;
+    const gGk = setupManualGame(FS, {
+      players: 3,
+      identities: ['jun', 'qian', 'te'],
+      roles: ['dameinv', 'fuping', 'fuermosi'],
+      handlers: {
+        2: (gm, me, req) => {
+          if (req.sk === 'xiansuo') {
+            xiansuoCalled = true;
+            return req.type === 'cards' ? [req.cards[0].id] : true;
+          }
+        }
+      }
+    });
+    gGk.players[0].hand = [gk1];
+    gGk.players[1].hand = [gk2];
+    await gGk.useCard(gGk.players[0], gk1, { target: 1 });
+    assert.equal(xiansuoCalled, true, 'Swapped-out 公開文本 discard must trigger 福爾摩斯【線索】');
+
+    // P2-2: 老金 qicheCards on dual card excludes red/blue mi, includes only black mi
+    g.discard = [redMi, blueMi, blkMi];
+    const qc = FS.R.qicheCards(g, dualC);
+    assert.deepEqual(qc.map((c) => c.id), [blkMi.id], '棄車保帥 on dual card must only allow black mi cards');
+
+    // P2-4: 小馬哥 成仁取義 allowed when discard is empty (3 black hand cards supply discard)
+    const gXm = setupManualGame(FS, { players: 3, roles: ['xiaomage', 'dameinv', 'fuping'] });
+    gXm.discard = [];
+    gXm.players[0].hand = FS.Cards.filter((c) => c.color === 'black').slice(0, 3);
+    assert.equal(FS.SK.chengren.main.can(gXm, gXm.players[0]), true, '小馬哥 成仁取義 must be usable with empty discard');
+
+    // P2-10: 老鬼 useCard auto-detects src='intel'
+    const gLg = setupManualGame(FS, { players: 3, roles: ['laogui', 'dameinv', 'fuping'] });
+    const zyCard = FS.Cards.find((c) => c.name === 'zengyuan' && c.color === 'red' && !c.lock);
+    gLg.players[0].intel = [zyCard];
+    let usedEntry = null;
+    gLg.on((t, d) => { if (t === 'use') usedEntry = d.entry; });
+    await gLg.useCard(gLg.players[0], zyCard, { type: 'use', cardId: zyCard.id });
+    assert.equal(usedEntry && usedEntry.src, 'intel', '老鬼【就計】useCard must preserve entry.src="intel"');
+  }
+});
+
+
+

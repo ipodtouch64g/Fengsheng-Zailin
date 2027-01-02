@@ -16,8 +16,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
   // 指定目標的牌：離間可以改它的目標
   var TARGETED = { shitan: 1, suoding: 1, zhuanyi: 1, weixian: 1, gongkai: 1 };
 
-  // 要使用者本人執行的牌：使用者死亡就不結算（增援、機密文件＝他抽牌；試探＝他問、他拿牌；公開文本＝跟他換牌；危險情報＝他看牌選牌）
-  var NEED_USER = { zengyuan: 1, jimi: 1, shitan: 1, gongkai: 1, weixian: 1 };
+  // 要使用者本人執行的牌：使用者死亡就不結算（增援、機密文件＝他抽牌；試探＝他問、他拿牌；公開文本＝跟他換牌；危險情報／破譯／秘密下達＝他看牌選牌）
+  var NEED_USER = { zengyuan: 1, jimi: 1, shitan: 1, gongkai: 1, weixian: 1, poyi: 1, mimi: 1 };
   class Game {
     constructor(opts) {
       this.opts = Object.assign({ players: 5, markers: true, roles: false, agents: false, humanSeat: -1, startSeat: 'random', maxTurns: 400, strict: false }, opts || {});
@@ -226,7 +226,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
 
     async playTurn(p) {
       this.turnNo++;
-      this.turn = { seat: p.seat, sent: false, locked: new Set(), phase: 'start' };
+      this.turn = { seat: p.seat, sent: false, sentOnce: false, locked: new Set(), phase: 'start' };
       await this.emit('turnStart', { seat: p.seat });
       await this.log('── 第 ' + this.turnNo + ' 回合：' + p.name + ' ──', { cls: 'turn' });
       await this.hook('turnStart', { p: p });
@@ -240,26 +240,28 @@ var FS = globalThis.FS || (globalThis.FS = {});
       while (p.alive) {
         var opt = this.mainOptions(p);
         if (++guard > 40) {   // 防呆：不該發生
-          if (!this.turn.sent && opt.canSend) await this.sendIntel(p, null);
+          if (!this.turn.sent && !this.turn.sentOnce && opt.canSend) await this.sendIntel(p, null);
           break;
         }
         await this.emit('phase', {});
         var r = await this.ask(p, { type: 'main', options: opt });
         if (!r || r.type === 'end') {
-          if (this.turn.sent || !opt.canSend) break;
+          if (this.turn.sent || this.turn.sentOnce || !opt.canSend) break;
           this.bad(p.name + ' 還沒傳出情報就要結束回合');
           await this.sendIntel(p, null);
           break;
         } else if (r.type === 'send') {
           if (this.turn.sent || !opt.canSend) { this.bad(p.name + ' 不能再傳出情報'); continue; }
           await this.sendIntel(p, r);
-          if (p.alive && this.turn.extraSend > 0) { this.turn.extraSend--; this.turn.sent = false; this.turn.phase = 'main1'; continue; }   // 單槍匹馬：可以再傳一次
+          this.turn.sentOnce = true;
+          if (p.alive && this.turn.extraSend > 0) { this.turn.extraSend--; this.turn.sent = false; this.turn.phase = 'main1'; continue; }   // 單槍匹馬：可額外再傳出 1 次（非強制）
           break;   // 說明書的回合流程：傳出情報 → 棄牌 → 回合結束（沒有「出牌 2」，使用者 2026-11-23 確認）
         } else if (r.type === 'use') {
           var u = null;
           for (var i = 0; i < opt.uses.length; i++) if (opt.uses[i].cardId === r.cardId && (opt.uses[i].alt || null) === (r.alt || null)) u = opt.uses[i];
           if (!u || !this.checkPick(u, r)) { this.bad(p.name + ' 不能這樣使用卡牌 ' + JSON.stringify(r)); if (guard > 30) break; continue; }
-          await this.useCard(p, this.findUsable(p, r.cardId), r);
+          var uInfo = Object.assign({}, r, { src: u.src || r.src || null, asName: u.asName || r.asName || null });
+          await this.useCard(p, this.findUsable(p, r.cardId), uInfo);
         } else if (r.type === 'skill') {
           var okSk = opt.skills.some(function (x) { return x.sk === r.sk; });
           if (!okSk || !(await S.R.useMain(this, p, r))) { this.bad(p.name + ' 不能發動技能 ' + JSON.stringify(r)); if (guard > 30) break; }
@@ -300,7 +302,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var skills = [];
       if (this.useRoles) S.R.mainExtra(this, p, uses, skills);   // 主動技能、拷問（試探／公開文本改用）
       var canSend = !this.turn.sent && (p.hand.length > 0 || this.deck.length + this.discard.length > 0) && others.length > 0;
-      return { uses: uses, skills: skills, canSend: canSend, canEnd: this.turn.sent || !canSend, intel: canSend ? this.intelOptions(p, null) : [] };
+      return { uses: uses, skills: skills, canSend: canSend, canEnd: this.turn.sent || this.turn.sentOnce || !canSend, intel: canSend ? this.intelOptions(p, null) : [] };
     }
     // 檢查玩家選的目標是否在可選範圍內
     checkPick(u, r) {
@@ -332,9 +334,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
     }
     // 主動使用（自己回合中，或情報到面前時的轉移／破譯）
     async useCard(p, card, info) {
+      var fromIntel = p.hand.indexOf(card) < 0 && p.intel.indexOf(card) >= 0;
       this.takeUse(p, card);
       p.stats.used++;
-      var e = this.entry(p, card, info || {}, null);
+      var meta = info || {};
+      if (fromIntel && !meta.src) {
+        meta = Object.assign({}, meta, { src: 'intel' });
+        if (card.name === 'mimi' && !meta.asName) meta.asName = 'shipo';
+      }
+      var e = this.entry(p, card, meta, null);
       await this.emit('use', { entry: e });
       await this.log(this.useText(e));
       await this.hook('cardUse', { p: p, e: e });   // 殺意、反偵
@@ -357,8 +365,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
           return;
         }
       }
-      // 試探、秘密下達：只要打出過，就面朝下移出遊戲（被識破、疊加後沒有效果也一樣），確保對照表不會外流（使用者 2026-11-23）
-      if (e.name === 'shitan' || e.name === 'mimi') this.removed.push(e.card);
+      // 試探、秘密下達：只要打出過（非改用技能），就面朝下移出遊戲（被識破、疊加後沒有效果也一樣），確保對照表不會外流（使用者 2026-11-23）
+      if (!e.alt && (e.name === 'shitan' || e.name === 'mimi')) this.removed.push(e.card);
       else this.discard.push(e.card);
     }
 
@@ -380,30 +388,30 @@ var FS = globalThis.FS || (globalThis.FS = {});
     lijianWhy(E, x) {
       if (!x.alive) return '已死亡';
       if (x.seat === E.user) return '原使用者（不能改回他）';
-      if (x.seat === E.target) return '已經是目標';
+      if (x.seat === E.target || x.seat === E.target2) return '已經是目標';
       if ((E.name === 'shitan' || E.alt === 'kaowen') && this.immune(x)) return '城府：不能被' + (E.alt === 'kaowen' ? '拷問' : '試探');
-      if ((E.name === 'shitan' || E.name === 'gongkai' || E.name === 'weixian') && !x.hand.length) return '沒有手牌（' + S.NAMES[E.name] + '只能指定有手牌的人）';
+      if ((E.name === 'shitan' || E.name === 'gongkai' || E.name === 'weixian') && E.alt !== 'kaowen' && !x.hand.length) return '沒有手牌（' + S.NAMES[E.name] + '只能指定有手牌的人）';
       if (E.name === 'suoding' && this.turn && this.turn.locked.has(x.seat)) return '已經被鎖定';
       return '';
     }
-    // 響應鏈照現在這樣結算下去：pr＝第一個生效的改向（調虎離山、截獲、截上截）；diaohu＝鏈上還有沒被識破的調虎離山。
+    // 響應鏈照現在這樣結算下去：pr＝第一個生效的改向（調虎離山、截獲、截上截）；diaohu＝目前最上層生效的改向本身是否為調虎離山。
     // 後發先至：從最後一張往前看，識破照結算順序算
     pendingRedirect(chain) {
-      var neg = new Set(), pr = null, dh = false;
+      var neg = new Set(), pr = null;
       for (var j = (chain || []).length - 1; j >= 0; j--) {
         var x = chain[j];
         if (neg.has(x) || x.negated) continue;
         if (x.skill === 'jieshang') { pr = pr || { name: 'jiehuo', user: x.user }; continue; }
         if (x.skill) continue;
         if (x.name === 'shipo' && x.respondTo) { neg.add(x.respondTo); continue; }
-        if (x.name === 'diaohu') dh = true;
         if (x.name === 'diaohu' || x.name === 'jiehuo') pr = pr || { name: x.name, user: x.user };
       }
-      return pr || dh ? { name: pr ? pr.name : null, user: pr ? pr.user : null, diaohu: dh } : null;
+      var dh = !!(pr && pr.name === 'diaohu');
+      return pr ? { name: pr.name, user: pr.user, diaohu: dh } : null;
     }
     responseOptions(q, trig, top) {
       var self = this, t = this.transit, out = [];
-      // 同一次接收只能有一張有效的調虎離山（使用者 2026-11-26：「調虎離山一張就有效果了」；截獲、截上截照常可以出）。前一張被識破才能再出
+      // 同一次接收只能有一張處於頂層生效的調虎離山（前一張被識破，或被截獲／截上截壓過時可再出）
       var pr = trig.kind === 'accept' ? this.pendingRedirect(trig.chain) : null;
       var burn = null;
       this.usable(q).forEach(function (c) {
@@ -411,7 +419,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
         switch (nm) {
           case 'shipo': if (top && top.user !== q.seat) o = { need: 'none' }; break;
           case 'lijian':
-            if (top && top.user !== q.seat && TARGETED[top.name] && top.target != null) { var ts = self.lijianTargets(top, q); if (ts.length) o = { need: 'player', targets: ts }; }
+            if (top && top.user !== q.seat && TARGETED[top.name] && top.alt !== 'jinji' && top.target != null) { var ts = self.lijianTargets(top, q); if (ts.length) o = { need: 'player', targets: ts }; }
             break;
           case 'shaohui': burn = burn || self.burnable(); if (burn.length) o = { need: 'intel', intels: burn }; break;
           case 'poyi': if (t && t.card && !t.faceUp && !t.seen.has(q.seat)) o = { need: 'none' }; break;
@@ -430,7 +438,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var chain = [], last = trig.actor, top = trig.kind === 'use' ? trig.entry : null;
       trig.chain = chain; trig.id = trig.id || ++this.uid;   // 響應事件 ID：技能「同一時機只能用一次」就記在這個事件上
       this.tr({ t: 'open', id: trig.id, kind: trig.kind, actor: trig.actor, top: top ? (top.name || top.skill) : null });
-      var order = this.respondOrder(trig, last), i = 0, selfAsked = false;
+      var order = this.respondOrder(trig, last), i = 0, selfAsked = false, skCancels = 0;
+      if ((trig.kind === 'received' || (trig.kind === 'accept' && trig.direct)) && this.players[last] && this.players[last].alive) {
+        order.unshift(last);
+        if (trig.kind === 'accept' && trig.direct) selfAsked = true;
+      }
       while (true) {
       while (i < order.length) {
         var q = this.players[order[i]];
@@ -442,7 +454,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
           for (var k2 = 0; k2 < opts.length; k2++) if (opts[k2].skill === r.sk) so = opts[k2];
           var se = so ? await S.R.respSkill(this, q, so, r, trig, top) : null;
           if (!so) this.bad(q.name + ' 的技能響應無效 ' + JSON.stringify(r));
-          if (!se) { i++; continue; }
+          if (!se) {
+            if (q.human && so && ++skCancels < 12) continue;   // 取消響應技能：不跳過此玩家，仍可改用其他牌或技能
+            i++; continue;
+          }
+          skCancels = 0;
           chain.push(se);
           this.tr({ t: 'skill', id: trig.id, by: q.seat, sk: se.skill, cost: se.data && se.data.text || '' });
           last = q.seat; order = this.respondOrder(trig, last); i = 0;
@@ -500,7 +516,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var u = this.players[e.user], t = e.target == null ? null : this.players[e.target];
       // 使用者在結算前死亡（例如回合玩家被暗殺）：要他本人抽牌、拿牌、看牌、選牌的效果失去執行條件，不結算；
       // 鏈上其他人的牌照常結算（2026-11-26 職業殺手審查）
-      if (!u.alive && (e.alt === 'kaowen' || NEED_USER[e.name])) {
+      if (!u.alive && (e.alt === 'kaowen' || e.alt === 'jinji' || NEED_USER[e.name])) {
         this.tr({ t: 'void', what: e.name, user: e.user, why: '使用者已死亡' });
         await this.log(u.name + ' 已死亡，' + S.label(e.card) + '失去效果', { cls: 'sys' });
         return;
@@ -557,6 +573,14 @@ var FS = globalThis.FS || (globalThis.FS = {});
     async burn(e) {
       var o = this.players[e.intel.seat], c = null;
       for (var i = 0; i < o.intel.length; i++) if (o.intel[i].id === e.intel.cardId) c = o.intel[i];
+      if (!c) {   // 官方規則 P6【燒毀】②：結算前若情報因合謀等效果易主，仍追蹤該張牌本身
+        for (var j = 0; j < this.players.length; j++) {
+          var q = this.players[j];
+          if (!q.alive) continue;
+          for (var k = 0; k < q.intel.length; k++) if (q.intel[k].id === e.intel.cardId) { o = q; c = q.intel[k]; break; }
+          if (c) break;
+        }
+      }
       if (!o.alive || !c || c.color !== 'black' || c.lock) return;
       await this.burnIntel(o, c, e.user);
     }
@@ -628,6 +652,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
         this.discard.push(c);
         await this.emit('swapHand', { from: u.seat, to: t.seat, given: e.card, got: c, dropped: true });
         await this.log(u.name + ' 用' + S.label(e.card) + '換到 ' + t.name + ' 的' + S.label(c) + '，換到的也是公開文本，捨棄');
+        await this.hook('discard', { p: u, cards: [c], why: 'gongkai' });
       } else {
         u.hand.push(c);
         await this.emit('swapHand', { from: u.seat, to: t.seat, given: e.card, got: c, dropped: false });
@@ -679,7 +704,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
       trig.swapped = true;
       var old = t.card; this.discard.push(old);
       t.card = e.card; e.kept = true;
-      t.mode = 'wen'; t.faceUp = true; t.replaced = true; t.killer = u.seat; t.swapBy = u.seat; t.known = {};
+      t.mode = 'wen'; t.faceUp = true; t.replaced = true; t.killer = u.seat; t.baseKiller = u.seat; t.swapBy = u.seat; t.transferBy = null; t.known = {}; t.suyiSeen = new Set();
       await this.emit('swap', { by: u.seat, old: old, card: e.card, sender: t.sender });
       await this.log(u.name + ' 用' + S.cardText(e.card) + '調包；原本的情報 ' + S.cardText(old) + ' 進棄牌堆，改由 ' + this.N(t.sender) + ' 以文本重新傳遞');
     }
@@ -720,6 +745,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var fromDeck = false;
       if (!p.hand.length) {   // 沒有手牌：抽牌庫頂一張當情報
         var top = this.drawTop();
+        if (this.reshuffled) { this.reshuffled = false; await this.emit('reshuffle', {}); await this.emit('log', { text: '牌庫抽完，棄牌堆洗勻成為新牌庫', cls: 'sys' }); }
         if (!top) { await this.log(p.name + ' 沒有牌可以傳出'); return; }
         p.hand.push(top); fromDeck = true;
         await this.emit('draw', { seat: p.seat, n: 1, cards: [top], why: 'intel' });
@@ -742,10 +768,11 @@ var FS = globalThis.FS || (globalThis.FS = {});
       p.stats.sent++;
       var t = this.transit = {
         id: ++this.uid, card: card, sender: p.seat, mode: r.mode, dir: r.mode === 'zhi' ? 1 : (r.dir || 1), target: r.mode === 'zhi' ? r.target : null,
-        faceUp: r.mode === 'wen', holder: null, replaced: false, killer: p.seat, seen: new Set([p.seat]), known: {}, dir0: r.mode === 'zhi' ? 1 : (r.dir || 1),
+        faceUp: r.mode === 'wen', holder: null, replaced: false, killer: p.seat, baseKiller: p.seat, seen: new Set([p.seat]), suyiSeen: new Set(), known: {}, dir0: r.mode === 'zhi' ? 1 : (r.dir || 1),
         constrained: !!cons, transferBy: null, swapBy: null, interceptBy: null
       };
       if (cons) t.known[cons.by] = cons.color;   // 下暗號的人知道顏色
+      if (trig.forceCard && card.id === trig.forceCard.cardId) t.seen.add(trig.forceCard.by);   // 緊急下達：情報處長已檢視並指定該牌
       await this.emit('send', { seat: p.seat, mode: t.mode, dir: t.dir, target: t.target, card: card });
       var how = S.MODE_TEXT[t.mode] + (t.mode === 'zhi' ? '給 ' + this.N(t.target) : (t.dir === 1 ? '（往右手邊）' : '（往左手邊）'));
       await this.log(p.name + ' 以' + how + '傳出 ' + S.cardText(card), t.faceUp ? null : { only: [p.seat], pub: p.name + ' 以' + how + '傳出一份情報' });
@@ -757,18 +784,29 @@ var FS = globalThis.FS || (globalThis.FS = {});
     async runTransit() {
       var t = this.transit, sender = this.players[t.sender];
       var cur = t.mode === 'zhi' ? t.target : this.next(t.sender, t.dir);
-      var forced = false, direct = false, guard = 0;
+      var forced = false, direct = false, returned = false, guard = 0;
       while (true) {
         if (++guard > 80 || (!sender.alive && guard > 3 * this.players.length)) {   // 防呆：傳出者已死亡又沒人接收
           this.discard.push(t.card); await this.log('沒有人接收，情報進棄牌堆'); return;
         }
-        if (!this.players[cur].alive) { cur = this.next(cur, t.dir); continue; }
-        if (cur === t.sender) {
+        if (!this.players[cur].alive) {
+          if (t.mode === 'zhi' && cur === t.sender) {
+            this.discard.push(t.card); await this.log('直達傳出者已死亡，情報進棄牌堆'); return;
+          }
+          if (t.mode === 'zhi') { cur = t.sender; returned = true; continue; }
+          cur = this.next(cur, t.dir);
+          returned = (cur === t.sender);
+          continue;
+        }
+        if (cur === t.sender && returned) {
           this.turn.phase = 'arrive';
           await this.emit('return', { seat: t.sender });
           await this.log('情報傳回傳出者 ' + sender.name);
           var trig = { kind: 'return', actor: t.sender };
           await this.respond(trig);
+          if (!sender.alive) {
+            this.discard.push(t.card); await this.log('傳出者已死亡，情報進棄牌堆'); return;
+          }
           if (trig.swapped) {   // 調包：由傳出者以文本重新傳遞
             t.dir = 1;
             if (t.card.turn) {
@@ -777,51 +815,73 @@ var FS = globalThis.FS || (globalThis.FS = {});
             }
             await this.emit('resend', { seat: t.sender, dir: t.dir });
             await this.log(sender.name + ' 以文本' + (t.dir === 1 ? '（往右手邊）' : '（往左手邊）') + '重新傳遞 ' + S.cardText(t.card));
-            cur = this.next(t.sender, t.dir); forced = false;
+            cur = this.next(t.sender, t.dir); forced = false; direct = false; returned = false;
             continue;
           }
           forced = true;   // 傳出者必須接收
         }
-        var out = await this.arrive(cur, forced || this.turn.locked.has(cur), direct);
+        var out = await this.arrive(cur, forced || this.turn.locked.has(cur), direct, returned);
         forced = false; direct = false;
-        if (out.type === 'received') return;
-        if (out.type === 'transfer') { cur = out.to; forced = true; direct = !!out.direct; t.transferBy = out.by; t.killer = out.by; }
-        else if (out.type === 'intercept') { cur = out.to; t.interceptBy = out.to; }
-        else cur = t.mode === 'zhi' ? t.sender : this.next(cur, t.dir);   // 拒收／調虎離山
+        if (out.type === 'received' || out.type === 'discarded') return;
+        if (out.type === 'transfer') {
+          cur = out.to; forced = true; direct = !!out.direct; returned = false;
+          t.transferBy = out.by; t.killer = out.by;
+        } else if (out.type === 'intercept') {
+          cur = out.to; returned = false;
+          t.interceptBy = out.to; t.transferBy = null; t.killer = t.baseKiller != null ? t.baseKiller : t.sender;
+        } else {   // 拒收／調虎離山／接收者死亡續傳
+          t.transferBy = null; t.killer = t.baseKiller != null ? t.baseKiller : t.sender;
+          cur = t.mode === 'zhi' ? t.sender : this.next(cur, t.dir);
+          returned = (cur === t.sender);
+        }
       }
     }
-    // 情報到某人面前：接收、拒收，或使用轉移／破譯
+    // 情報到某人面前：接收、拒收，或使用轉移／破譯／燒毀
     // direct＝直接進入情報接收（亮劍：被指定的人不能拒收，也不經過到達的響應）
-    async arrive(seat, forced, direct) {
-      var t = this.transit, p = this.players[seat];
+    async arrive(seat, forced, direct, returned) {
+      var t = this.transit, p = this.players[seat], sender = this.players[t.sender];
       t.holder = seat; t.forced = forced;
       this.turn.phase = 'arrive';
       await this.emit('arrive', { seat: seat, forced: forced });
       // 情報每傳到一位玩家面前（他決定接收或拒收之前）都是一個響應點：其他人可以破譯（使用者 2026-11-23）。
       // 傳回傳出者時已經有 return 響應點，不重複
-      if (seat !== t.sender && !direct) await this.respond({ kind: 'arrive', actor: seat });
+      if (!returned && !direct) await this.respond({ kind: 'arrive', actor: seat });
       var guard = 0;
       while (true) {
+        if (!p.alive) {
+          if (returned || (t.mode === 'zhi' && !sender.alive)) {
+            this.discard.push(t.card);
+            await this.log(p.name + ' 已死亡，情報進棄牌堆');
+            return { type: 'discarded' };
+          }
+          return { type: 'pass' };
+        }
+        var effForced = forced || this.turn.locked.has(seat);
+        t.forced = effForced;
         var uses = [];
         var others = this.players.filter(function (q) { return q.alive && q !== p; }).map(function (q) { return q.seat; });
+        var burnAll = this.burnable();
         this.usable(p).forEach(function (c) {
           var src = p.hand.indexOf(c) < 0 ? 'intel' : undefined;
           if (c.name === 'zhuanyi' && others.length) uses.push({ cardId: c.id, name: c.name, need: 'player', targets: others, src: src });
           if (c.name === 'poyi' && !t.faceUp && !t.seen.has(seat)) uses.push({ cardId: c.id, name: c.name, need: 'none', src: src });
+          if (c.name === 'shaohui' && burnAll.length) uses.push({ cardId: c.id, name: c.name, need: 'intel', intels: burnAll, src: src });
         });
         if (this.useRoles) S.R.arriveExtra(this, p, uses);
-        var canReject = !forced && seat !== t.sender;
-        var r = direct ? { type: 'accept' } : await this.ask(p, { type: 'arrive', forced: forced, canReject: canReject, uses: uses, returned: seat === t.sender });
+        var canReject = !effForced && !returned;
+        var r = direct ? { type: 'accept' } : await this.ask(p, { type: 'arrive', forced: effForced, canReject: canReject, uses: uses, returned: !!returned });
+        if (!p.alive) continue;
         if (r && r.type === 'skill' && ++guard < 12) {
           var so2 = uses.some(function (x) { return x.skill === r.sk; }) ? await S.R.arriveSkill(this, p, r) : null;
-          if (so2) return so2;
+          if (so2 && so2.type !== 'stay') return so2;
           continue;
         }
         if (r && r.type === 'use' && ++guard < 12) {
           var u = null;
           for (var i = 0; i < uses.length; i++) if (uses[i].cardId === r.cardId) u = uses[i];
           if (!u || !this.checkPick(u, r)) { this.bad(p.name + ' 不能這樣用牌 ' + JSON.stringify(r)); continue; }
-          var e = await this.useCard(p, this.findUsable(p, r.cardId), r);
+          var uInfo = Object.assign({}, r, { src: u.src || r.src || null, asName: u.asName || r.asName || null });
+          var e = await this.useCard(p, this.findUsable(p, r.cardId), uInfo);
           if (e.name === 'zhuanyi' && !e.negated && e.ok) {
             await this.emit('transfer', { by: seat, to: e.target });
             await this.log(p.name + ' 把情報轉移給 ' + this.N(e.target) + '，他必須接收');
@@ -835,10 +895,12 @@ var FS = globalThis.FS || (globalThis.FS = {});
           return { type: 'reject' };
         }
         if (r && r.type === 'reject') this.bad(p.name + ' 不能拒收');
+        effForced = forced || this.turn.locked.has(seat);
+        t.forced = effForced;
         this.turn.phase = 'accept';
-        await this.emit('accept', { seat: seat, forced: forced });
-        await this.log(p.name + (forced ? ' 必須接收情報' : ' 選擇接收情報'));
-        var trig = { kind: 'accept', actor: seat, redirect: null, forced: forced };
+        await this.emit('accept', { seat: seat, forced: effForced });
+        await this.log(p.name + (effForced ? ' 必須接收情報' : ' 選擇接收情報'));
+        var trig = { kind: 'accept', actor: seat, redirect: null, forced: effForced, direct: !!direct };
         await this.respond(trig);
         if (trig.redirect && trig.redirect.type === 'jieshang') {   // 截上截：由他成功接收
           var jp = this.players[trig.redirect.to];
@@ -846,7 +908,15 @@ var FS = globalThis.FS || (globalThis.FS = {});
           trig.redirect = null;
         }
         if (trig.redirect) return trig.redirect.type === 'jiehuo' ? { type: 'intercept', to: trig.redirect.to } : { type: 'pass' };
-        await this.receive(p, forced);
+        if (!p.alive) {
+          if (returned || (t.mode === 'zhi' && !sender.alive)) {
+            this.discard.push(t.card);
+            await this.log(p.name + ' 已死亡，情報進棄牌堆');
+            return { type: 'discarded' };
+          }
+          return { type: 'pass' };
+        }
+        await this.receive(p, effForced);
         return { type: 'received' };
       }
     }
@@ -861,9 +931,9 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var pre = { p: p, card: card, ctx: ctx, after: null };
       if (card.color === 'black') await this.hook('preReceive', pre);   // 犧牲：有人替他接收
       if (pre.p !== p) { ctx.sacrifice = p.seat; p = pre.p; ctx.returned = p.seat === t.sender; }
+      ctx.afterReceive = pre.after || null;
       t.card = null;
       await this.takeIntel(p, card, t.killer, ctx);
-      if (pre.after) await pre.after();
     }
     // 技能「指定玩家成功接收」：不經過傳遞。by＝誰的技能（親手殺死算他）
     async giveIntel(p, card, by, why) {
@@ -872,8 +942,8 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var pre = { p: p, card: card, ctx: ctx, after: null };
       if (card.color === 'black') await this.hook('preReceive', pre);
       if (pre.p !== p) { ctx.sacrifice = p.seat; p = pre.p; ctx.zhiTarget = p.seat; }
+      ctx.afterReceive = pre.after || null;
       await this.takeIntel(p, card, by, ctx);
-      if (pre.after) await pre.after();
     }
     async takeIntel(p, card, killer, ctx) {
       p.intel.push(card);
@@ -881,12 +951,21 @@ var FS = globalThis.FS || (globalThis.FS = {});
       await this.log(p.name + ' 成功接收 ' + S.cardText(card) + (card.lock ? '［加密］' : '') + (ctx.why ? '（' + ctx.why + '）' : ''), { cls: card.color });
       this.checkWin();
       var hc = { p: p, card: card, killer: killer, ctx: ctx };
-      await this.hook('placed', hc);   // 棄車保帥：就算這張會讓自己死亡也能先用（宣勝優先於死亡）
+      var defer = this._deferDeathSeat == null && this.counts(p).black >= 3;
+      var prevDefer = this._deferDeathSeat;
+      if (defer) this._deferDeathSeat = p.seat;
+      try {
+        await this.hook('placed', hc);   // 棄車保帥：就算這張會讓自己死亡也能先用（宣勝優先於死亡）
+      } finally {
+        this._deferDeathSeat = prevDefer;
+      }
       if (!p.alive) return;
+      if (this._deferDeathSeat === p.seat) return;   // 外層已達三黑：內層僅判定宣勝，死亡與原擊殺歸屬留給外層結算
       if (this.counts(p).black >= 3) {
         var cause = ctx.why || (ctx.swapBy != null ? '調包' : ctx.transferBy != null ? '轉移' : '情報');
         await this.die(p, killer, cause); await this.hook('received', hc); return;
       }
+      if (ctx.afterReceive) await ctx.afterReceive();   // 犧牲：成功接收後先抽兩張牌，再進入 received hooks 與響應
       await this.hook('received', hc);   // 聯動、危機關係、僱傭關係、運籌帷幄、黃雀在後、笑裡藏刀、以愛宣名
       if (card.name === 'gongkai' && p.alive) await this.gongkaiReceive(p, card);
       // 有人成功接收情報：開一個響應點。燒毀只在收到黑情報時才問玩家（使用者 2026-11-23）；狙擊等技能也在這裡
@@ -904,7 +983,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
       var v = card.v, act;
       if (p.identity === v.forced) act = v.act;
       else {
-        var opts = v.alt.filter(function (a) { return a !== 'discard1' || p.hand.length > 0; });   // 優先選能執行的選項
+        var opts = v.alt.slice();   // 官方規則 P3 ⑦：0 手牌時仍可選棄 1 張（略過）以隱藏身分
         act = opts.length > 1 ? await this.ask(p, { type: 'choose', id: 'gongkai', card: card, options: opts }) : opts[0];
         if (opts.indexOf(act) < 0) act = opts[0];
       }
@@ -950,9 +1029,20 @@ var FS = globalThis.FS || (globalThis.FS = {});
     // 致命香水不是特工時，絕密任務和陣營勝利同時達成，陣營勝利優先（使用者 2026-11-23）
     checkWin(ev) {
       ev = ev || { type: 'state' };
-      if (this.useRoles) { var mw = S.R.missionWinners(this, ev, 'agents'); if (mw) this.missionWin(S.R.joinOtherWin(this, mw)); }   // 其他特工的「他人宣勝時」任務一起宣勝
-      for (var i = 0; i < this.players.length; i++) {
-        var p = this.players[i];
+      if (this.useRoles) {
+        var mw = S.R.missionWinners(this, ev, 'agents');
+        if (mw) this.missionWin(S.R.joinOtherWin(this, mw));   // 其他特工的「他人宣勝時」任務一起宣勝
+      } else {
+        var six = [];
+        for (var a = 0; a < this.players.length; a++) {
+          var ap = this.players[a];
+          if (ap.alive && ap.identity === 'te' && this.counts(ap).true >= 6) six.push({ seat: ap.seat, why: 'six' });
+        }
+        if (six.length) this.missionWin({ agents: true, list: six });
+      }
+      var n = this.players.length, start = this.turn ? this.turn.seat : (this.turnSeat || 0);
+      for (var i = 0; i < n; i++) {
+        var p = this.players[(start + i) % n];
         if (!p.alive) continue;
         var col = S.CAMP_COLOR[p.identity];
         if (col && this.ownCount(p, col) >= 3) {
@@ -961,7 +1051,14 @@ var FS = globalThis.FS || (globalThis.FS = {});
           this.win(p.identity, p.seat, 'intel');
         }
       }
-      if (this.useRoles) { var cw = S.R.missionWinners(this, ev, 'covered'); if (cw) this.missionWin(cw); }   // 致命香水（不是特工）的絕密任務：單獨獲勝
+      if (this.useRoles) {
+        var cw = S.R.missionWinners(this, ev, 'covered');
+        if (cw) {
+          var ow2 = S.R.missionWinners(this, { type: 'otherWin', by: cw.list[0].seat, camp: null }, 'agents');
+          if (ow2) this.missionWin(ow2, this.players[cw.list[0].seat]);   // 特工優先於非特工致命香水絕密任務
+          this.missionWin(cw);
+        }
+      }
     }
     // 機密任務／絕密任務完成：mw.list＝[{seat, why}]
     missionWin(mw, blocked) {

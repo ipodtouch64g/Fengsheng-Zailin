@@ -147,7 +147,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
   // 身分牌（規則第 1 節，含特工）：抽完多餘的面朝下放回。8 人局使用者定為潛 3 軍 3 特 2（2026-11-23）
   S.IDENT_POOL = { 3: { qian: 1, jun: 1, te: 2 }, 4: { qian: 2, jun: 2, te: 2 }, 5: { qian: 2, jun: 2, te: 1 }, 6: { qian: 2, jun: 2, te: 2 }, 7: { qian: 3, jun: 3, te: 1 }, 8: { qian: 3, jun: 3, te: 2 } };
   // 不含特工（M1 的配置；不用角色牌時也用這個，因為特工的任務寫在角色牌上）
-  S.IDENT_POOL_BASIC = { 3: { qian: 2, jun: 2 }, 4: { qian: 2, jun: 2 }, 5: { qian: 3, jun: 3 }, 6: { qian: 3, jun: 3 }, 8: { qian: 4, jun: 4 } };   // 8 人：不用角色牌（新手）時 4 對 4（2026-11-26）
+  S.IDENT_POOL_BASIC = { 3: { qian: 2, jun: 2 }, 4: { qian: 2, jun: 2 }, 5: { qian: 3, jun: 3 }, 6: { qian: 3, jun: 3 }, 7: { qian: 4, jun: 4 }, 8: { qian: 4, jun: 4 } };   // 7/8 人無角色無特工配置
   S.AI_NAMES = ['夜鶯', '灰狼', '黑貓', '赤狐', '青蛇', '白鴿', '銀狐'];
 
   // ---------- 語音（使用者 2026-11-27 提供 audio/male、audio/female，遊戲裡放在 assets/voice/<性別>/<代號>.mp3）----------

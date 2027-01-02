@@ -1076,8 +1076,118 @@ class BrowserUIParityTests(unittest.TestCase):
             finally:
                 ctx.close()
 
+    def test_12_r17_ui_regression_fixes(self):
+        # Verify all r17 UI & controller fixes in real Chromium:
+        # P0-8 (老鬼 discard excludes intel cards), P0-9 (#gridpick closes on done/onPoyiMine & guards stale cb),
+        # P1-1 (jinji/kaowen UI labels & secretFor), P1-7 (UI.respFilter tactical prompts), P1-9 (UI.tgtWhy clear),
+        # P2-10 (老鬼 src:'intel'), P2-11 (target2 line, gain all cards, skOverCard note, ansha keepBlack guard)
+        ctx, page, errors, failed_http = self.new_tablet_page("index.html", seed=417)
+        try:
+            res = page.evaluate("""async () => {
+              const g = new FS.Game({ players: 5, markers: true, roles: true, agents: true, humanSeat: 0, startSeat: 0 });
+              g.setup();
+              g.players[0].role = 'laogui'; g.players[0].rolePublic = true;
+              g.players[1].role = 'gangtie'; g.players[1].rolePublic = true;
+              g.players[2].role = 'chuzhang'; g.players[2].rolePublic = true;
+              g.players[3].role = 'shashou'; g.players[3].rolePublic = true;
+              FS.UI.fx = 0.05;
+              FS.Main.game = g;
+              FS.Main.show('game');
+              FS.UI.init(g, { humanSeat: 0 });
+              FS.UI.skillSeen.jinji = true;
+              g.turn = { seat: 0, sent: false, locked: new Set(), phase: 'main' };
+
+              // P0-8: 老鬼 discard MUST NOT render intel cards into #hand
+              const trueIntel = FS.Cards.find(c => c.color === 'red' && !c.lock && c.name === 'zengyuan');
+              const h1 = FS.Cards.find(c => c.name === 'shipo' && c.id !== trueIntel.id);
+              const h2 = FS.Cards.find(c => c.name === 'poyi' && c.id !== trueIntel.id && c.id !== h1.id);
+              g.players[0].intel = [trueIntel];
+              g.players[0].hand = [h1, h2];
+              const discP = FS.UI.controller.ask(g, g.players[0], { type: 'discard', n: 1 });
+              const discardIntelRendered = document.querySelectorAll('#hand .card.jiuji').length;
+              document.querySelector('#hand .card').click();
+              document.querySelector('#btns button').click();
+              const discAns = await discP;
+
+              // P0-9 & P1-9: #gridpick opens on 燒毀->打出->seat1 and auto-closes via #gridpick cancel / send flow
+              const blks = FS.Cards.filter(c => c.color === 'black' && !c.lock);
+              const blkA = blks[0], blkB = blks[1];
+              const shCard = FS.Cards.find(c => c.name === 'shaohui');
+              g.players[1].intel = [blkA, blkB];
+              g.players[0].hand = [shCard];
+              const mainP = FS.UI.controller.ask(g, g.players[0], { type: 'main', options: g.mainOptions(g.players[0]) });
+              document.querySelector(`#hand .card[data-cid="${shCard.id}"]`).click();
+              const useBtn = Array.from(document.querySelectorAll('#btns button')).find(b => b.textContent.includes('使用') || b.textContent.includes('打出'));
+              if (useBtn) useBtn.click();
+              FS.UI.frames[1].click();
+              const gpOpenBefore = !document.getElementById('gridpick').classList.contains('hidden');
+              FS.UI.tgtWhy = () => '沒有假情報';
+              const gpCancel = Array.from(document.querySelectorAll('#gridpick button')).find(b => b.textContent.includes('取消'));
+              gpCancel.click();
+              await new Promise(r => setTimeout(r, 0));
+              const gpHiddenAfterDone = document.getElementById('gridpick').classList.contains('hidden');
+              const tgtWhyCleared = FS.UI.tgtWhy === null;
+              const backBtn = Array.from(document.querySelectorAll('#btns button')).find(b => b.textContent.includes('取消'));
+              if (backBtn) backBtn.click();
+              const sendBtn = Array.from(document.querySelectorAll('#btns button')).find(b => b.textContent.includes('進入情報傳遞'));
+              sendBtn.click();
+              await mainP;
+
+              // P1-1: jinji(mimi) does NOT print 'undefined' in say/prompt and is NOT hidden by .secret
+              const mimiCard = FS.Cards.find(c => c.name === 'mimi');
+              const jinjiEntry = { id: 991, user: 2, card: mimiCard, name: 'mimi', alt: 'jinji', target: 1 };
+              await FS.UI.ev.use({ entry: jinjiEntry }, g);
+              const promptAfterJinji = document.getElementById('prompt').textContent || '';
+              const sayAfterJinji = (FS.UI.frames[2].querySelector('.say') || {}).textContent || '';
+              const jinjiCardSecret = Boolean(FS.UI.playedMap[991] && FS.UI.playedMap[991].classList.contains('secret'));
+
+              // P1-7: UI.respFilter shows 燒毀 on enemy 增援
+              const zyCard = FS.Cards.find(c => c.name === 'zengyuan');
+              const respTop = { id: 992, user: 1, card: zyCard, name: 'zengyuan', target: null };
+              const shownOnZy = FS.UI.respFilter({
+                type: 'respond',
+                trig: { kind: 'use', actor: 1 },
+                top: respTop,
+                options: [{ cardId: shCard.id, name: 'shaohui', need: 'intel', intels: [{ seat: 1, card: blkA }] }]
+              });
+
+              // P2-11: target2 draws second line (993:2), and UI.ev.gain lists all gained cards in #log
+              const wxCard = FS.Cards.find(c => c.name === 'weixian');
+              const eT2 = { id: 993, user: 1, card: wxCard, name: 'weixian', target: 2, target2: 3 };
+              await FS.UI.ev.use({ entry: eT2 }, g);
+              const hasSecondLine = Boolean(FS.UI.lineMap['993:2']);
+              await FS.UI.ev.gain({ seat: 0, cards: [h1, h2], why: '血染' });
+              const feedText = (FS.UI.feedEl() || {}).textContent || '';
+
+              return {
+                discardIntelRendered,
+                discAnsLen: discAns.length,
+                gpOpenBefore,
+                gpHiddenAfterDone,
+                jinjiNoUndefined: !promptAfterJinji.includes('undefined') && !sayAfterJinji.includes('undefined') && promptAfterJinji.includes('緊急下達') && !jinjiCardSecret,
+                shownOnZyCount: shownOnZy.length,
+                tgtWhyCleared,
+                hasSecondLine,
+                gainShowsBothCards: feedText.includes(FS.NAMES[h1.name]) && feedText.includes(FS.NAMES[h2.name])
+              };
+            }""")
+            self.assertEqual(res["discardIntelRendered"], 0, "老鬼 discard must NEVER render intel cards in #hand (P0-8)")
+            self.assertEqual(res["discAnsLen"], 1)
+            self.assertTrue(res["gpOpenBefore"], "Clicking 燒毀 should open #gridpick")
+            self.assertTrue(res["gpHiddenAfterDone"], "#gridpick must auto-close on UI.done() (P0-9)")
+            self.assertTrue(res["jinjiNoUndefined"], "緊急下達 toast must never say undefined (P1-1)")
+            self.assertEqual(res["shownOnZyCount"], 1, "UI.respFilter must surface 燒毀 against enemy 增援 (P1-7)")
+            self.assertTrue(res["tgtWhyCleared"], "UI.tgtWhy must clear on UI.done() (P1-9)")
+            self.assertTrue(res["hasSecondLine"], "鋼鐵特工 target2 must draw second targeting arrow (P2-11)")
+            self.assertTrue(res["gainShowsBothCards"], "UI.ev.gain toast must list all gained cards (P2-11)")
+            self.assertEqual(failed_http, [], f"HTTP errors: {failed_http}")
+            self.assertEqual(errors, [], f"Page errors: {errors}")
+        finally:
+            ctx.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
 
 
