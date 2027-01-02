@@ -378,13 +378,26 @@ var FS = globalThis.FS || (globalThis.FS = {});
       await UI.toast('<span class="tl">' + N(d.seat) + ' 死亡</span><br>身分：' + (d.identity ? S.CAMP[d.identity] : '不公開（城府）') + (d.killer != null ? '<br>被 ' + N(d.killer) + ' 親手殺死' : ''), 2.2);
     },
     over: async function (d, g) {
-      if (!UI.tut && S.Main.endMusic) S.Main.endMusic(d.result.winners.indexOf(UI.me) >= 0 ? 'win' : 'lose');   // 停背景音樂、播結算音效（平手算失敗）
       UI.pending = null; UI.handState = null; UI.tgt = UI.tgtIntel = UI.tgtWhy = null;
       closeGridPick();
-      UI.removeTransit(); UI.clearPlayed(); UI.clearPath(); UI.tags = {}; UI.says = {}; UI.buttons([]); UI.renderAll();
-      UI.prompt(esc(d.result.text), true);
-      await UI.d(0.8);
-      if (!UI.tut) UI.showResult(d.result);   // 教學關：過關畫面由教學自己顯示
+      UI.removeTransit(); UI.clearPlayed(); UI.clearPath(); UI.tags = {}; UI.says = {}; UI.buttons([]);
+      if (!UI.tut && UI.playEndgameFx && UI.fx > 0.15) {
+        var preMask = {};
+        g.players.forEach(function (pl) { if (pl.seat === UI.me || pl.revealed) preMask[pl.seat] = true; });
+        UI._revealMask = preMask;
+      }
+      UI.renderAll();
+      if (!UI.tut && UI.playEndgameFx) {
+        UI.prompt('');
+        await UI.playEndgameFx(d.result, g);
+        if (UI.game !== g) return;
+        UI.prompt(esc(d.result.text), true);
+      } else {
+        UI.prompt(esc(d.result.text), true);
+        if (!UI.tut && S.Main.endMusic) S.Main.endMusic(d.result.winners.indexOf(UI.me) >= 0 ? 'win' : 'lose');   // 停背景音樂、播結算音效（平手算失敗）
+        await UI.d(0.8);
+      }
+      if (!UI.tut && UI.game === g) UI.showResult(d.result);   // 教學關：過關畫面由教學自己顯示
     }
   };
 
@@ -957,6 +970,7 @@ var FS = globalThis.FS || (globalThis.FS = {});
     $('idintro').className = 'hidden'; $('idintro').innerHTML = '';
     $('dirpick').className = 'hidden'; $('dirpick').innerHTML = ''; UI.closeNote();
     if (UI.closeCampHint) UI.closeCampHint();
+    if (UI.clearEndgameFx) UI.clearEndgameFx();
     $('fx').innerHTML = ''; UI.clearPlayed(); UI.clearPath(); UI.buttons([]); UI.prompt('');
     UI.feedEl().innerHTML = '';
     UI.buildFrames(); UI.renderAll(); UI.layoutSeats(true);   // 內容填好後再排一次，高度才準
